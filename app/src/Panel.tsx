@@ -39,33 +39,30 @@ export function Panel({
       <textarea id="tle" spellCheck={false} {...field("tle")} />
       <label htmlFor="start">Start, RFC 3339 (blank = newest TLE epoch)</label>
       <input id="start" type="text" placeholder="2026-10-15T00:00:00Z" spellCheck={false} {...field("start")} />
-      <div className="row">
-        <div>
-          <label htmlFor="hours">Window, hours</label>
-          <input
-            id="hours"
-            type="number"
-            min={INPUT_RANGES.hours[0]}
-            max={INPUT_RANGES.hours[1]}
-            step="0.5"
-            {...field("hours")}
-          />
-        </div>
-        <div>
-          <label htmlFor="dt">Step, seconds</label>
-          <input id="dt" type="number" min={INPUT_RANGES.dt[0]} max={INPUT_RANGES.dt[1]} step="1" {...field("dt")} />
-        </div>
-        <div>
-          <label htmlFor="tick">Marks every, min</label>
-          <input
-            id="tick"
-            type="number"
-            min={INPUT_RANGES.markMinutes[0]}
-            max={INPUT_RANGES.markMinutes[1]}
-            step="1"
-            {...field("markMinutes")}
-          />
-        </div>
+      <div className="fields">
+        <label htmlFor="hours">Window</label>
+        <input
+          id="hours"
+          type="number"
+          min={INPUT_RANGES.hours[0]}
+          max={INPUT_RANGES.hours[1]}
+          step="0.5"
+          {...field("hours")}
+        />
+        <span>h</span>
+        <label htmlFor="dt">Step</label>
+        <input id="dt" type="number" min={INPUT_RANGES.dt[0]} max={INPUT_RANGES.dt[1]} step="1" {...field("dt")} />
+        <span>s</span>
+        <label htmlFor="tick">Marks every</label>
+        <input
+          id="tick"
+          type="number"
+          min={INPUT_RANGES.markMinutes[0]}
+          max={INPUT_RANGES.markMinutes[1]}
+          step="1"
+          {...field("markMinutes")}
+        />
+        <span>min</span>
       </div>
       <p id="status" aria-live="polite" aria-busy={computing}>
         {computing ? "Computing…" : status}
