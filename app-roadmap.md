@@ -54,10 +54,6 @@ Out:
 - Chunk length and the retention limit (drop chunks older than N hours behind the clock, or keep all).
 - Whether extension is manual, automatic during playback, or both.
 
-## Decided
-
-- The increment is accepted when pan, zoom, typing in the TLE field and the slider stay responsive while 48 h × 1 s computes, and a new request cuts the running one off. The stall after a result arrives (receiving it and rendering the unit cell) is measured and recorded, not bounded; the layered cell and typed arrays address it later.
-
 ## Risks
 
 - Time marks at exact intervals need the sample on both sides of the mark time; a mark on a chunk boundary must be computed by whichever chunk holds the later sample.

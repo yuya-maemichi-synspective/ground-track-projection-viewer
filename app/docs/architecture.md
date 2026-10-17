@@ -1,6 +1,6 @@
 # Architecture
 
-The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `../../handoff.md`), as a port of `../../viewer.html`. This document describes the design as built; the work planned next is in `../../app-roadmap.md`.
+The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `../../handoff.md`), as a port of `../../viewer.html`. The design choices rest on the measurements in [measurements.md](measurements.md). This document describes the design as built; the work planned next is in `../../app-roadmap.md`.
 
 ## Threads
 
