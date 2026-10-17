@@ -1,0 +1,122 @@
+import { COAST_PIECES } from "../geo/coast";
+import { peirce, type Point } from "../geo/peirce";
+import { subpoint } from "../orbit/propagate";
+import { readTheme, renderCell, type DrawnTrack, type Theme } from "./cell";
+import { clampPx, drawMap, drawPositions, initialPx, type View } from "./frame";
+
+/** The imperative map: owns the canvas, the view, the rendered unit cell and the pointer interaction. */
+export type Scene = {
+  /** Replaces the drawn tracks; the unit cell is re-rendered. */
+  setTracks(tracks: readonly DrawnTrack[]): void;
+  /** Sets the time (Unix ms) of the current-position markers, or hides them with null. */
+  setTime(ms: number | null): void;
+  /** Removes every listener the scene registered. */
+  dispose(): void;
+};
+
+/**
+ * Attaches the map to a full-window canvas. The unit cell is rendered once per zoom, theme or track change and
+ * panning is a single pattern fill; current positions take one SGP4 evaluation per satellite per frame.
+ */
+export function createScene(canvas: HTMLCanvasElement): Scene {
+  const ctx = canvas.getContext("2d")!;
+  const cell = document.createElement("canvas");
+  const view: View = { x: 0, y: 0, px: 0 };
+  let tracks: readonly DrawnTrack[] = [];
+  let timeMs: number | null = null;
+  let pattern: CanvasPattern | null = null;
+  let theme: Theme = readTheme();
+  const dpr = () => window.devicePixelRatio || 1;
+
+  const draw = () => {
+    if (!pattern) {
+      theme = readTheme();
+      renderCell(cell, view.px * dpr(), dpr(), theme, COAST_PIECES, tracks);
+      pattern = ctx.createPattern(cell, "repeat")!;
+    }
+    drawMap(ctx, pattern, view, dpr(), theme);
+    if (timeMs === null) return;
+    const positions: { p: Point; color: string }[] = [];
+    for (const tr of tracks) {
+      const sp = subpoint(tr.rec, timeMs);
+      const p = sp && peirce(sp[0], sp[1]);
+      if (p) positions.push({ p, color: tr.color });
+    }
+    drawPositions(ctx, positions, view, dpr(), theme);
+  };
+  let raf = 0;
+  const drawSoon = () => {
+    if (!raf)
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        draw();
+      });
+  };
+
+  const resize = () => {
+    canvas.width = innerWidth * dpr();
+    canvas.height = innerHeight * dpr();
+    canvas.style.width = `${innerWidth}px`;
+    canvas.style.height = `${innerHeight}px`;
+    if (!view.px) view.px = initialPx(Math.min(innerWidth, innerHeight));
+    draw();
+  };
+
+  let drag: { x: number; y: number; vx: number; vy: number } | null = null;
+  const onPointerDown = (e: PointerEvent) => {
+    drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
+    canvas.setPointerCapture(e.pointerId);
+    canvas.classList.add("dragging");
+  };
+  const onPointerMove = (e: PointerEvent) => {
+    if (!drag) return;
+    view.x = drag.vx - (e.clientX - drag.x) / view.px;
+    view.y = drag.vy + (e.clientY - drag.y) / view.px;
+    drawSoon();
+  };
+  const onPointerUp = () => {
+    drag = null;
+    canvas.classList.remove("dragging");
+  };
+  const onWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    view.px = clampPx(view.px * Math.exp(-e.deltaY * 0.0015));
+    pattern = null;
+    draw();
+  };
+  const scheme = matchMedia("(prefers-color-scheme: dark)");
+  const onScheme = () => {
+    pattern = null;
+    draw();
+  };
+
+  canvas.addEventListener("pointerdown", onPointerDown);
+  canvas.addEventListener("pointermove", onPointerMove);
+  canvas.addEventListener("pointerup", onPointerUp);
+  // Not passive: the page itself must not scroll or zoom on the wheel.
+  canvas.addEventListener("wheel", onWheel, { passive: false });
+  window.addEventListener("resize", resize);
+  scheme.addEventListener("change", onScheme);
+  resize();
+
+  return {
+    setTracks(next) {
+      tracks = next;
+      pattern = null;
+      draw();
+    },
+    setTime(ms) {
+      timeMs = ms;
+      draw();
+    },
+    dispose() {
+      cancelAnimationFrame(raf);
+      canvas.removeEventListener("pointerdown", onPointerDown);
+      canvas.removeEventListener("pointermove", onPointerMove);
+      canvas.removeEventListener("pointerup", onPointerUp);
+      canvas.removeEventListener("wheel", onWheel);
+      window.removeEventListener("resize", resize);
+      scheme.removeEventListener("change", onScheme);
+    },
+  };
+}
