@@ -9,7 +9,9 @@ The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `
 
 ## React boundary
 
+- React owns the panel: the TLE text, start time, window, step and mark interval, the per-satellite table, playback state and the slider.
 - The map lives in a `Scene` (`render/scene.ts`) outside React: the canvas, the view, the unit cell and pointer input. `MapCanvas` hands it the tracks and passes the time through an imperative handle.
+- `Playback` keeps the current time in a ref and writes the slider, the clock text and the map's time imperatively each frame; React state holds only whether it plays. It remounts for each drawing.
 
 ## Source layout
 
@@ -21,5 +23,6 @@ The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `
 | `render/cell.ts` | Rendering the unit cell. |
 | `render/frame.ts` | Zoom bounds and the per-frame drawing: pattern fill and current positions. |
 | `render/scene.ts` | The imperative map: canvas, view, cell cache, pointer input. |
-| `*.tsx`, `index.css` | The React app and the map canvas component; `main.tsx` mounts the app. |
+| `draw.ts` | Reading the panel's inputs and computing the drawing for them. DOM-free. |
+| `*.tsx`, `index.css` | The React panel, playback and the map canvas component; `main.tsx` mounts the app. |
 | `types/` | Type declarations for d3-geo-projection and for the satellite.js 5 copy used by the parity test. |

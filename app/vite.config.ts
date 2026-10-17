@@ -9,4 +9,7 @@ export default defineConfig({
   // undefined so the blocks are removed as dead code.
   define: { 'import.meta.vitest': 'undefined' },
   test: { includeSource: ['src/**/*.{ts,tsx}'] },
+  // satellite.js 7 re-exports its WASM build from the package entry, and that build spawns module workers with
+  // top-level await, which the default iife worker format cannot express. The viewer itself uses only the JS SGP4.
+  worker: { format: 'es' },
 })

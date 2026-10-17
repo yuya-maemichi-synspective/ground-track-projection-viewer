@@ -13,6 +13,8 @@ npm run preview  # serve the production build
 npm run lint     # lint (oxlint)
 ```
 
+Unit tests sit at the bottom of the source files in `if (import.meta.vitest)` blocks; tests that need extra dependencies or fixtures are separate `*.test.ts` files.
+
 Documentation:
 
 - [docs/architecture.md](docs/architecture.md): the design as built and the source layout.
