@@ -1,0 +1,18 @@
+# Ground-track viewer (SPA)
+
+Single-page viewer for satellite ground tracks on the Peirce quincuncial tiling. It is a port of `../viewer.html` to Vite, TypeScript and React; the projection, tiling rules and metrics are those of `../handoff.md`.
+
+Developed with Node 26.13.1 and npm 11.20.0; run the commands from this directory.
+
+```sh
+npm install
+npm run dev      # development server
+npm test         # unit tests (Vitest)
+npm run build    # type-check and production build into dist/
+npm run preview  # serve the production build
+npm run lint     # lint (oxlint)
+```
+
+Documentation:
+
+- [docs/architecture.md](docs/architecture.md): the design as built and the source layout.

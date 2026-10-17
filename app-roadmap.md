@@ -81,7 +81,6 @@ Out:
 
 - Chunk length and the retention limit (drop chunks older than N hours behind the clock, or keep all).
 - Whether extension is manual, automatic during playback, or both.
-- Build setup: a single HTML with React from a CDN keeps the no-build deployment; a Vite build gives TypeScript and a worker bundle. Either works with GitHub Pages.
 - Transfer format between worker and UI: plain arrays (structured clone) or typed arrays with transfer (zero-copy). Typed arrays matter only beyond ~10⁵ points.
 
 ## Risks
