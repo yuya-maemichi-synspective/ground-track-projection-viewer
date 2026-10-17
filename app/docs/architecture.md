@@ -10,7 +10,7 @@ The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `
 ## Requests
 
 - The panel's inputs are read and validated on the UI thread (`readForm`). An input error is shown at once and starts no computation; the previous tracks stay. Only a validated request (TLE lines, start, window, step, mark interval), plain data that can be posted to a worker, reaches the computation.
-- The tracks redraw 300 ms after input pauses. Input that cannot be read at that point stops the running computation, since its drawing would no longer match the panel.
+- The tracks redraw 300 ms after input pauses; the initial form is drawn at once. Input that cannot be read at that point stops the running computation, since its drawing would no longer match the panel.
 - The start time is an RFC 3339 date-time with a required offset, so no text is read as local time.
 - The drawing is computed in a worker (`drawClient.ts`). A request made while another is computing supersedes it: that worker is terminated rather than told to stop, since a computation cannot be interrupted from outside, so no stale drawing arrives. The previous tracks stay on the map until the new drawing arrives.
 - The drawing is posted as plain objects (structured clone).

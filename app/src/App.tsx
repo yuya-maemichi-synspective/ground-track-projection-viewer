@@ -41,18 +41,24 @@ export default function App() {
     });
   }, []);
 
+  // The initial form is drawn as soon as the client exists rather than after the redraw delay: no typing is
+  // pausing yet.
   useEffect(() => {
     const c = createDrawClient();
     client.current = c;
+    const r = readForm(INITIAL_FORM);
+    if (r.ok) compute(r.request);
     return () => {
       c.dispose();
       client.current = null;
     };
-  }, []);
+  }, [compute]);
 
   // Redraws once typing pauses. Input that cannot be read stops the computation for the input before it, whose
   // drawing would no longer match the panel, and keeps the previous tracks on the map.
   useEffect(() => {
+    // Every edit makes a new form object, so only the untouched initial form, drawn above, is the same object.
+    if (form === INITIAL_FORM) return;
     const timer = setTimeout(() => {
       const r = readForm(form);
       if (r.ok) return compute(r.request);
