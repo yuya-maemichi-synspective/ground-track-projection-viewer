@@ -5,6 +5,7 @@ The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `
 ## Rendering
 
 - **Unit cell:** the 2×2 block of tiles that fills the plane by translation. It is rendered offscreen with tile outlines, coastlines, the tracks with their time marks and the start squares, each under the four tile transforms, and rendered again once per zoom, theme or set of tracks. Panning is one pattern fill of it.
+- The cell is rendered for the current device-pixel ratio, which is watched directly because a move to another display need not fire `resize`.
 - **Current positions:** one SGP4 evaluation per satellite per redraw, drawn on top.
 
 ## React boundary

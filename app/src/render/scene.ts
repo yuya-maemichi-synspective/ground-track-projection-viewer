@@ -25,13 +25,17 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
   let tracks: readonly DrawnTrack[] = [];
   let timeMs: number | null = null;
   let pattern: CanvasPattern | null = null;
+  // The device-pixel ratio the pattern was rendered at; the pattern's period is in device pixels, so a pattern
+  // from another ratio repeats at the wrong spacing, not only at the wrong sharpness.
+  let patternDpr = 0;
   let theme: Theme = readTheme();
   const dpr = () => window.devicePixelRatio || 1;
 
   const draw = () => {
-    if (!pattern) {
+    if (!pattern || patternDpr !== dpr()) {
       theme = readTheme();
-      renderCell(cell, view.px * dpr(), dpr(), theme, COAST_PIECES, tracks);
+      patternDpr = dpr();
+      renderCell(cell, view.px * patternDpr, patternDpr, theme, COAST_PIECES, tracks);
       pattern = ctx.createPattern(cell, "repeat")!;
     }
     drawMap(ctx, pattern, view, dpr(), theme);
@@ -84,6 +88,18 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
     pattern = null;
     draw();
   };
+  // Moving the window to a display of another ratio need not fire resize, so the ratio is watched directly; the
+  // query matches only the current ratio and is re-armed on every change.
+  let resolution: MediaQueryList | null = null;
+  const watchResolution = () => {
+    resolution?.removeEventListener("change", onResolution);
+    resolution = matchMedia(`(resolution: ${dpr()}dppx)`);
+    resolution.addEventListener("change", onResolution);
+  };
+  const onResolution = () => {
+    watchResolution();
+    resize();
+  };
   const scheme = matchMedia("(prefers-color-scheme: dark)");
   const onScheme = () => {
     pattern = null;
@@ -100,6 +116,7 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
   canvas.addEventListener("wheel", onWheel, { passive: false });
   window.addEventListener("resize", resize);
   scheme.addEventListener("change", onScheme);
+  watchResolution();
   resize();
 
   return {
@@ -122,6 +139,7 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
       canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("resize", resize);
       scheme.removeEventListener("change", onScheme);
+      resolution?.removeEventListener("change", onResolution);
     },
   };
 }
