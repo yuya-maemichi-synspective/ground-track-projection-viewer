@@ -1,0 +1,80 @@
+import { eciToGeodetic, gstime, propagate as sgp4, twoline2satrec, type SatRec } from "satellite.js";
+import type { LonLat } from "../geo/pieces";
+import { parseTle, SAMPLE_TLE, type Tle } from "./tle";
+
+/** Sub-satellite points sampled at uniform steps; t is seconds from the start of the window. */
+export type Samples = { points: LonLat[]; t: number[] };
+
+/**
+ * Builds the SGP4 record for a TLE, or returns an error message if the elements cannot be read.
+ */
+export function toSatRec(tle: Tle): SatRec | string {
+  const rec = twoline2satrec(tle.line1, tle.line2);
+  if (rec.error !== 0 || !Number.isFinite(rec.jdsatepoch)) return `${tle.name}: TLE could not be read.`;
+  return rec;
+}
+
+/** Epoch of the element set as Unix milliseconds. */
+export const epochMs = (rec: SatRec): number => (rec.jdsatepoch - 2440587.5) * 86400000;
+
+/** Inclination of the element set in degrees. */
+export const inclinationDeg = (rec: SatRec): number => (rec.inclo * 180) / Math.PI;
+
+/** Geodetic sub-satellite point at Unix time ms, or null where SGP4 fails. */
+export function subpoint(rec: SatRec, ms: number): LonLat | null {
+  const d = new Date(ms);
+  const pv = sgp4(rec, d);
+  if (!pv || typeof pv.position !== "object") return null;
+  const g = eciToGeodetic(pv.position, gstime(d));
+  return [(g.longitude * 180) / Math.PI, (g.latitude * 180) / Math.PI];
+}
+
+/**
+ * Samples the sub-satellite point every dt seconds over a window of the given hours starting at t0ms. Steps
+ * where SGP4 fails are omitted, so t may have gaps.
+ */
+export function propagate(rec: SatRec, t0ms: number, hours: number, dt: number): Samples {
+  const n = Math.floor((hours * 3600) / dt);
+  const points: LonLat[] = [];
+  const t: number[] = [];
+  for (let k = 0; k < n; k++) {
+    const s = subpoint(rec, t0ms + k * dt * 1000);
+    if (!s) continue;
+    points.push(s);
+    t.push(k * dt);
+  }
+  return { points, t };
+}
+
+if (import.meta.vitest) {
+  const { describe, expect, it } = import.meta.vitest;
+  const [sso] = parseTle(SAMPLE_TLE);
+  const rec = toSatRec(sso) as SatRec;
+
+  describe("toSatRec", () => {
+    it("reads epoch and inclination", () => {
+      expect(new Date(epochMs(rec)).toISOString()).toBe("2025-11-21T00:00:00.000Z");
+      expect(inclinationDeg(rec)).toBeCloseTo(97.4, 6);
+    });
+
+    it("rejects unreadable elements", () => {
+      expect(toSatRec({ name: "X", line1: "1 garbage", line2: "2 garbage" })).toBe("X: TLE could not be read.");
+    });
+  });
+
+  describe("propagate", () => {
+    it("samples hours * 3600 / dt points at uniform steps", () => {
+      const s = propagate(rec, epochMs(rec), 1, 60);
+      expect(s.points).toHaveLength(60);
+      expect(s.t.slice(0, 3)).toEqual([0, 60, 120]);
+    });
+
+    it("stays within the inclination in latitude", () => {
+      const s = propagate(rec, epochMs(rec), 2, 30);
+      for (const [lon, lat] of s.points) {
+        expect(Math.abs(lat)).toBeLessThanOrEqual(180 - 97.4 + 0.5);
+        expect(Math.abs(lon)).toBeLessThanOrEqual(180);
+      }
+    });
+  });
+}
