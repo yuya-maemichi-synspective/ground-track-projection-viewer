@@ -5,7 +5,7 @@ The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `
 ## Rendering
 
 - **Unit cell:** the 2×2 block of tiles that fills the plane by translation. It is rendered offscreen with tile outlines, coastlines, the tracks with their time marks and the start squares, each under the four tile transforms, and rendered again once per zoom, theme or set of tracks. Panning is one pattern fill of it.
-- The cell is rendered for the current device-pixel ratio, which is watched directly because a move to another display need not fire `resize`.
+- Its side is capped (`MAX_CELL_SIDE`) to stay within canvas limits, so the cell is stretched at deep zoom. It is rendered for the current device-pixel ratio, which is watched directly because a move to another display need not fire `resize`.
 - **Current positions:** one SGP4 evaluation per satellite per redraw, drawn on top.
 
 ## React boundary
@@ -22,7 +22,7 @@ The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `
 | `orbit/` | TLE parsing and SGP4 propagation to sub-satellite points. `sgp4-parity.test.ts` checks it against satellite.js 5. DOM-free. |
 | `track/` | Track assembly (`build.ts`), time marks and apparent-speed statistics. DOM-free. |
 | `render/cell.ts` | Rendering the unit cell. |
-| `render/frame.ts` | Zoom bounds and the per-frame drawing: pattern fill and current positions. |
+| `render/frame.ts` | Zoom bounds, the cell's scale, and the per-frame drawing: pattern fill and current positions. |
 | `render/scene.ts` | The imperative map: canvas, view, cell cache, pointer input. |
 | `draw.ts` | Reading the panel's inputs and computing the drawing for them. DOM-free. |
 | `*.tsx`, `index.css` | The React panel, playback and the map canvas component; `main.tsx` mounts the app. |

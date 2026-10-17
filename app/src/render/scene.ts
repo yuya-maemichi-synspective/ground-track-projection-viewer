@@ -2,7 +2,7 @@ import { COAST_PIECES } from "../geo/coast";
 import { peirce, type Point } from "../geo/peirce";
 import { subpoint } from "../orbit/propagate";
 import { readTheme, renderCell, type DrawnTrack, type Theme } from "./cell";
-import { clampPx, drawMap, drawPositions, initialPx, type View } from "./frame";
+import { cellScale, clampPx, drawMap, drawPositions, initialPx, type View } from "./frame";
 
 /** The imperative map: owns the canvas, the view, the rendered unit cell and the pointer interaction. */
 export type Scene = {
@@ -25,6 +25,7 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
   let tracks: readonly DrawnTrack[] = [];
   let timeMs: number | null = null;
   let pattern: CanvasPattern | null = null;
+  let patternScale = 0;
   // The device-pixel ratio the pattern was rendered at; the pattern's period is in device pixels, so a pattern
   // from another ratio repeats at the wrong spacing, not only at the wrong sharpness.
   let patternDpr = 0;
@@ -35,10 +36,11 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
     if (!pattern || patternDpr !== dpr()) {
       theme = readTheme();
       patternDpr = dpr();
-      renderCell(cell, view.px * patternDpr, patternDpr, theme, COAST_PIECES, tracks);
+      patternScale = cellScale(view.px * patternDpr);
+      renderCell(cell, patternScale, patternDpr, theme, COAST_PIECES, tracks);
       pattern = ctx.createPattern(cell, "repeat")!;
     }
-    drawMap(ctx, pattern, view, dpr(), theme);
+    drawMap(ctx, pattern, patternScale, view, dpr(), theme);
     if (timeMs === null) return;
     const positions: { p: Point; color: string }[] = [];
     for (const tr of tracks) {

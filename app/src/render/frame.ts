@@ -7,8 +7,20 @@ export type View = { x: number; y: number; px: number };
 /** Lower bound on the zoom, in CSS pixels per map unit. */
 export const MIN_PX = 40;
 
-/** Upper bound on the zoom, in CSS pixels per map unit; it caps the size of the rendered unit cell. */
+/** Upper bound on the zoom, in CSS pixels per map unit. */
 export const MAX_PX = 1500;
+
+/**
+ * Upper bound on the longer side of the rendered unit cell, in device pixels. It keeps the offscreen canvas at
+ * 16.7 MP (about 67 MB) at most, well under WebKit's area limit (8192² on iOS, 16384² elsewhere, per
+ * `maxCanvasArea` in WebKit's Source/WebCore/html/CanvasBase.cpp as of 2026-10); beyond it the cell is stretched,
+ * so lines blur and thicken at deep zoom.
+ */
+export const MAX_CELL_SIDE = 4096;
+
+/** The scale (device pixels per map unit) to render the unit cell at for a view scale `s`, capped by MAX_CELL_SIDE. */
+export const cellScale = (s: number): number =>
+  Math.min(s, MAX_CELL_SIDE / Math.max(CELL.x1 - CELL.x0, CELL.y1 - CELL.y0));
 
 /** Initial zoom: the base square fits the shorter viewport side with margin. */
 export const initialPx = (shorterSide: number): number => shorterSide / 2.6;
@@ -32,8 +44,18 @@ export function visibleCells(cx: number, cy: number, halfW: number, halfH: numbe
   };
 }
 
-/** Fills the canvas with the pattern of the rendered unit cell, positioned for the view. */
-export function drawMap(ctx: CanvasRenderingContext2D, pattern: CanvasPattern, view: View, dpr: number, theme: Theme) {
+/**
+ * Fills the canvas with the pattern of the unit cell rendered at `patternScale` device pixels per map unit,
+ * positioned and stretched for the view.
+ */
+export function drawMap(
+  ctx: CanvasRenderingContext2D,
+  pattern: CanvasPattern,
+  patternScale: number,
+  view: View,
+  dpr: number,
+  theme: Theme,
+) {
   const s = view.px * dpr;
   const { width: W, height: H } = ctx.canvas;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -43,6 +65,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, pattern: CanvasPattern, v
   const tx = W / 2 + (CELL.x0 - view.x) * s;
   const ty = H / 2 - (CELL.y1 - view.y) * s;
   ctx.setTransform(1, 0, 0, 1, tx, ty);
+  pattern.setTransform(new DOMMatrix().scaleSelf(s / patternScale));
   ctx.fillStyle = pattern;
   ctx.fillRect(-tx, -ty, W, H);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -89,6 +112,17 @@ if (import.meta.vitest) {
     it("grows with the view", () => {
       const r = visibleCells(0, 0, 10, 2);
       expect(r.i1 - r.i0).toBeGreaterThan(r.j1 - r.j0);
+    });
+  });
+
+  describe("cellScale", () => {
+    it("keeps scales whose cell fits the side limit", () => {
+      expect(cellScale(500)).toBe(500);
+    });
+
+    it("caps the scale so the cell's longer side is MAX_CELL_SIDE", () => {
+      const s = cellScale(3000);
+      expect(Math.max(CELL.x1 - CELL.x0, CELL.y1 - CELL.y0) * s).toBe(MAX_CELL_SIDE);
     });
   });
 
