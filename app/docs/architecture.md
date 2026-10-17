@@ -2,6 +2,10 @@
 
 The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `../../handoff.md`), as a port of `../../viewer.html`. This document describes the design as built; the work planned next is in `../../app-roadmap.md`.
 
+## Requests
+
+- The panel's inputs are read and validated on the UI thread (`readForm`). An input error is shown at once and starts no computation; the previous tracks stay. Only a validated request (TLE lines, start, window, step, mark interval), plain data that can be posted to a worker, reaches the computation.
+
 ## Rendering
 
 - **Unit cell:** the 2×2 block of tiles that fills the plane by translation. It is rendered offscreen with tile outlines, coastlines, the tracks with their time marks and the start squares, each under the four tile transforms, and rendered again once per zoom, theme or set of tracks. Panning is one pattern fill of it.
@@ -24,6 +28,6 @@ The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `
 | `render/cell.ts` | Rendering the unit cell. |
 | `render/frame.ts` | Zoom bounds, the cell's scale, and the per-frame drawing: pattern fill and current positions. |
 | `render/scene.ts` | The imperative map: canvas, view, cell cache, pointer input. |
-| `draw.ts` | Reading the panel's inputs and computing the drawing for them. DOM-free. |
+| `draw.ts` | Reading the panel into a request, and computing the drawing for a request. DOM-free. |
 | `*.tsx`, `index.css` | The React panel, playback and the map canvas component; `main.tsx` mounts the app. |
 | `types/` | Type declarations for d3-geo-projection and for the satellite.js 5 copy used by the parity test. |

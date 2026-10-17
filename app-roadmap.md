@@ -87,7 +87,6 @@ Out:
 
 - The first increment only moves the current one-shot computation (`drawTracks`: propagation, marks, statistics) into a worker, with output and drawing unchanged; chunks and extension come after it. It is the smallest slice that removes the UI block (computing 48 h at 1 s steps for the three sample satellites took 1.9 s on the UI thread in the dev build, measured 2026-10-17).
 - A new "Draw tracks" request while one is computing replaces it: the worker is terminated and recreated, so no stale result arrives. The previous tracks stay on the map until the new result arrives.
-- Input is validated on the UI thread; an input error is shown at once and starts no worker. The worker receives only a validated request (TLE lines, start, window, step, mark interval) and computes.
 - The worker posts tracks in their current shape (structured clone). The cost of receiving them is measured at 48 h × 1 s; typed arrays with transfer follow only if that cost is noticeable.
 - The increment is accepted when pan, zoom, typing in the TLE field and the slider stay responsive while 48 h × 1 s computes, and a new request cuts the running one off. The stall after a result arrives (receiving it and rendering the unit cell) is measured and recorded, not bounded; the layered cell and typed arrays address it later.
 - Progress is shown only as the "computing" state of the button; chunk arrivals will show progress once chunks exist.

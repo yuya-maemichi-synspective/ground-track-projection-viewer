@@ -1,17 +1,17 @@
 import { useCallback, useRef, useState } from "react";
-import { drawTracks, INITIAL_FORM, type DrawResult } from "./draw";
+import { computeTracks, INITIAL_FORM, readForm, type Drawing } from "./draw";
 import { MapCanvas, type MapHandle } from "./MapCanvas";
 import { Panel } from "./Panel";
 import { Playback } from "./Playback";
 
-type Drawn = Extract<DrawResult, { ok: true }> & { id: number };
+type Drawn = Drawing & { id: number };
 
 /** The viewer: the map canvas under the control panel. The sample TLEs are drawn on load. */
 export default function App() {
   const [form, setForm] = useState(INITIAL_FORM);
   const [drawn, setDrawn] = useState<Drawn | null>(() => {
-    const r = drawTracks(INITIAL_FORM);
-    return r.ok ? { ...r, id: 0 } : null;
+    const r = readForm(INITIAL_FORM);
+    return r.ok ? { ...computeTracks(r.request), id: 0 } : null;
   });
   // Kept here rather than in Playback, which remounts per drawing, so the chosen speed survives a redraw.
   const [speed, setSpeed] = useState(60);
@@ -20,10 +20,12 @@ export default function App() {
   const showTime = useCallback((ms: number) => map.current?.showTime(ms), []);
 
   const onDraw = () => {
-    const r = drawTracks(form);
-    setStatus(r.status);
+    const r = readForm(form);
     // A failed request keeps the previous tracks on the map.
-    if (r.ok) setDrawn({ ...r, id: (drawn?.id ?? 0) + 1 });
+    if (!r.ok) return setStatus(r.status);
+    const d = computeTracks(r.request);
+    setStatus(d.status);
+    setDrawn({ ...d, id: (drawn?.id ?? 0) + 1 });
   };
 
   return (
