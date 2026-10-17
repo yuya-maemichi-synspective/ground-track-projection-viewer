@@ -1,6 +1,7 @@
 import type { SatRec } from "satellite.js";
 import { toSatRec } from "./orbit/propagate";
 import { parseTle, SAMPLE_TLE, type Tle } from "./orbit/tle";
+import { parseRfc3339 } from "./rfc3339";
 import { TRACK_COLORS, type DrawnTrack } from "./render/cell";
 import { buildTrack, newestEpochMs } from "./track/build";
 
@@ -28,7 +29,7 @@ export const INPUT_RANGES = { hours: [0.5, 48], dt: [1, 300], markMinutes: [1, 1
 /** The panel's initial inputs. */
 export const INITIAL_FORM: DrawForm = { tle: SAMPLE_TLE, start: "", hours: "3", dt: "10", markMinutes: "10" };
 
-/** Formats Unix ms as ISO 8601 UTC without milliseconds when they are zero. */
+/** Formats Unix ms as an RFC 3339 date-time in UTC, without milliseconds when they are zero. */
 export const formatUtc = (ms: number): string => new Date(ms).toISOString().replace(".000Z", "Z");
 
 /**
@@ -63,9 +64,9 @@ export function readForm(form: DrawForm): ReadResult {
     recs.push(rec);
   }
   const startText = form.start.trim();
-  const t0ms = startText ? Date.parse(startText) : newestEpochMs(recs);
-  if (Number.isNaN(t0ms))
-    return { ok: false, status: "Start time not understood. Use ISO 8601 UTC, e.g. 2026-10-15T00:00:00Z." };
+  const t0ms = startText ? parseRfc3339(startText) : newestEpochMs(recs);
+  if (t0ms === null)
+    return { ok: false, status: "Start time not understood. Use an RFC 3339 date-time, e.g. 2026-10-15T00:00:00Z." };
   return { ok: true, request: { sats, t0ms, hours, dt, markInterval } };
 }
 
@@ -117,6 +118,7 @@ if (import.meta.vitest) {
     it.each([
       [{ tle: "nothing here" }, /^No TLE found/],
       [{ start: "yesterday" }, /^Start time not understood/],
+      [{ start: "2026-10-15" }, /^Start time not understood/],
       [{ hours: "" }, /^Window must be 0\.5–48 h/],
       [{ hours: "0.4" }, /^Window must be 0\.5–48 h/],
       [{ hours: "48.5" }, /^Window must be 0\.5–48 h/],

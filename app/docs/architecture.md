@@ -10,6 +10,7 @@ The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `
 ## Requests
 
 - The panel's inputs are read and validated on the UI thread (`readForm`). An input error is shown at once and starts no computation; the previous tracks stay. Only a validated request (TLE lines, start, window, step, mark interval), plain data that can be posted to a worker, reaches the computation.
+- The start time is an RFC 3339 date-time with a required offset, so no text is read as local time.
 - The drawing is computed in a worker (`drawClient.ts`). A request made while another is computing supersedes it: that worker is terminated rather than told to stop, since a computation cannot be interrupted from outside, so no stale drawing arrives. The previous tracks stay on the map until the new drawing arrives.
 - The drawing is posted as plain objects (structured clone).
 
@@ -38,5 +39,6 @@ The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `
 | `render/scene.ts` | The imperative map: canvas, view, cell cache, pointer input. |
 | `draw.ts` | Reading the panel into a request, and computing the drawing for a request. DOM-free. |
 | `draw.worker.ts`, `drawClient.ts` | The worker, and the client that posts requests to it and terminates a superseded one. |
+| `rfc3339.ts` | Reading RFC 3339 date-times. DOM-free. |
 | `*.tsx`, `index.css` | The React panel, playback and the map canvas component; `main.tsx` mounts the app. |
 | `types/` | Type declarations for d3-geo-projection and for the satellite.js 5 copy used by the parity test. |

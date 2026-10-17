@@ -39,7 +39,7 @@ export function Panel({
       <p className="lead">Paste TLEs. Drag the map; it repeats without a seam, so no track is ever cut.</p>
       <label htmlFor="tle">Two-line elements (name line optional)</label>
       <textarea id="tle" spellCheck={false} {...field("tle")} />
-      <label htmlFor="start">Start, UTC (blank = newest TLE epoch)</label>
+      <label htmlFor="start">Start, RFC 3339 (blank = newest TLE epoch)</label>
       <input id="start" type="text" placeholder="2026-10-15T00:00:00Z" spellCheck={false} {...field("start")} />
       <div className="row">
         <div>
