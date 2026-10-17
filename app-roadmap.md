@@ -51,6 +51,7 @@ Out:
 
 ## Decisions to make before starting
 
+- How a long track stays readable: a window of many orbits (48 h is about 30 revolutions in low Earth orbit) shows the repeat pattern but fills the map with lines too dense to follow one pass.
 - Chunk length and the retention limit (drop chunks older than N hours behind the clock, or keep all).
 - Whether extension is manual, automatic during playback, or both.
 
