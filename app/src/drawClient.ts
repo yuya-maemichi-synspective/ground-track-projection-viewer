@@ -7,6 +7,8 @@ export type DrawClient = {
    * promise resolves to null, so a stale drawing never arrives. Rejects if the computation fails.
    */
   draw(request: DrawRequest): Promise<Drawing | null>;
+  /** Stops any running computation, which then resolves to null; the client stays usable. */
+  cancel(): void;
   /** Stops any running computation and releases the worker. */
   dispose(): void;
 };
@@ -56,6 +58,7 @@ export function createDrawClient(spawn: () => WorkerLike = spawnDrawWorker): Dra
         w.postMessage(request);
       });
     },
+    cancel: stop,
     dispose() {
       stop();
       worker?.terminate();
@@ -157,6 +160,17 @@ if (import.meta.vitest) {
       await expect(p).rejects.toThrow("boom");
       void client.draw(request);
       expect(workers).toHaveLength(2);
+    });
+
+    it("stops a running computation on cancel and stays usable", async () => {
+      const { client, workers } = setup();
+      const p = client.draw(request);
+      client.cancel();
+      expect(workers[0].terminated).toBe(true);
+      expect(await p).toBeNull();
+      const q = client.draw(request);
+      workers[1].answer();
+      expect(await q).not.toBeNull();
     });
 
     it("stops a running computation on dispose", async () => {

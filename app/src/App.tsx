@@ -7,6 +7,9 @@ import { Playback } from "./Playback";
 
 type Drawn = Drawing & { id: number };
 
+/** How long input must pause before the tracks are redrawn, in ms. */
+const REDRAW_DELAY_MS = 300;
+
 /** The viewer: the map canvas under the control panel. The sample TLEs are drawn on load. */
 export default function App() {
   const [form, setForm] = useState(INITIAL_FORM);
@@ -39,21 +42,25 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    client.current = createDrawClient();
-    const r = readForm(INITIAL_FORM);
-    if (r.ok) compute(r.request);
+    const c = createDrawClient();
+    client.current = c;
     return () => {
-      client.current?.dispose();
+      c.dispose();
       client.current = null;
     };
-  }, [compute]);
+  }, []);
 
-  const onDraw = () => {
-    const r = readForm(form);
-    // A failed read keeps the previous tracks on the map and starts no computation.
-    if (r.ok) compute(r.request);
-    else setStatus(r.status);
-  };
+  // Redraws once typing pauses. Input that cannot be read stops the computation for the input before it, whose
+  // drawing would no longer match the panel, and keeps the previous tracks on the map.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const r = readForm(form);
+      if (r.ok) return compute(r.request);
+      client.current?.cancel();
+      setStatus(r.status);
+    }, REDRAW_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [form, compute]);
 
   return (
     <>
@@ -61,7 +68,6 @@ export default function App() {
       <Panel
         form={form}
         onChange={setForm}
-        onDraw={onDraw}
         computing={computing}
         status={status}
         tracks={drawn?.tracks ?? []}

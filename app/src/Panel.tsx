@@ -3,13 +3,12 @@ import { INPUT_RANGES, type DrawForm } from "./draw";
 import type { DrawnTrack } from "./render/cell";
 
 /**
- * The control panel: TLE and window inputs, the draw button, status, the playback slot and the per-satellite
- * table. It can be collapsed to its toggle button.
+ * The control panel: TLE and window inputs, status, the playback slot and the per-satellite table. It can be
+ * collapsed to its toggle button.
  */
 export function Panel({
   form,
   onChange,
-  onDraw,
   computing,
   status,
   tracks,
@@ -17,8 +16,7 @@ export function Panel({
 }: {
   form: DrawForm;
   onChange: (form: DrawForm) => void;
-  onDraw: () => void;
-  /** Whether a drawing is being computed; drawing again meanwhile replaces that computation. */
+  /** Whether a drawing is being computed; editing the inputs meanwhile replaces that computation. */
   computing: boolean;
   status: string;
   tracks: readonly DrawnTrack[];
@@ -69,10 +67,9 @@ export function Panel({
           />
         </div>
       </div>
-      <button id="run" type="button" aria-busy={computing} onClick={onDraw}>
-        {computing ? "Computing…" : "Draw tracks"}
-      </button>
-      <p id="status">{status}</p>
+      <p id="status" aria-live="polite" aria-busy={computing}>
+        {computing ? "Computing…" : status}
+      </p>
       {playback}
       {tracks.length > 0 && (
         <table id="results">
