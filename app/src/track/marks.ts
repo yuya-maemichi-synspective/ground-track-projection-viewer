@@ -4,11 +4,11 @@ import type { Samples } from "../orbit/propagate";
 /**
  * Positions at exact multiples of the mark interval (seconds), interpolated linearly between the neighbouring
  * samples so the marks do not depend on the step. Longitude is interpolated the short way across the
- * antimeridian. Only marks strictly before the last sample are produced.
+ * antimeridian. Only marks from the first sample on and strictly before the last sample are produced.
  */
 export function timeMarks({ points, t }: Samples, interval: number): LonLat[] {
   const marks: LonLat[] = [];
-  for (let m = 0, k = 0; m * interval < t[t.length - 1]; m++) {
+  for (let m = Math.ceil(t[0] / interval), k = 0; m * interval < t[t.length - 1]; m++) {
     const tm = m * interval;
     while (k + 1 < t.length && t[k + 1] <= tm) k++;
     if (k + 1 >= t.length) break;
@@ -43,6 +43,11 @@ if (import.meta.vitest) {
     it("skips over gaps in the samples", () => {
       const s: Samples = { points: [[0, 0], [30, 0], [40, 0]], t: [0, 30, 40] };
       expect(timeMarks(s, 10)).toEqual([[0, 0], [10, 0], [20, 0], [30, 0]]);
+    });
+
+    it("puts no marks before the first sample", () => {
+      const s: Samples = { points: [[10, 0], [20, 0], [30, 0]], t: [10, 20, 30] };
+      expect(timeMarks(s, 5)).toEqual([[10, 0], [15, 0], [20, 0], [25, 0]]);
     });
   });
 }
