@@ -10,6 +10,7 @@ export function Panel({
   form,
   onChange,
   onDraw,
+  computing,
   status,
   tracks,
   playback,
@@ -17,6 +18,8 @@ export function Panel({
   form: DrawForm;
   onChange: (form: DrawForm) => void;
   onDraw: () => void;
+  /** Whether a drawing is being computed; drawing again meanwhile replaces that computation. */
+  computing: boolean;
   status: string;
   tracks: readonly DrawnTrack[];
   playback: ReactNode;
@@ -66,8 +69,8 @@ export function Panel({
           />
         </div>
       </div>
-      <button id="run" type="button" onClick={onDraw}>
-        Draw tracks
+      <button id="run" type="button" aria-busy={computing} onClick={onDraw}>
+        {computing ? "Computing…" : "Draw tracks"}
       </button>
       <p id="status">{status}</p>
       {playback}

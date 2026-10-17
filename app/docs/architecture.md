@@ -2,10 +2,15 @@
 
 The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `../../handoff.md`), as a port of `../../viewer.html`. This document describes the design as built; the work planned next is in `../../app-roadmap.md`.
 
+## Threads
+
+- **Worker (computation):** SGP4 propagation, sub-satellite points, cut detection, splitting into base-square pieces, time marks and speed statistics.
+- **UI thread (rendering and input):** the panel, the unit cell and its pattern fill, and the current positions. It propagates one point per satellite per redraw, for the current positions.
+
 ## Requests
 
 - The panel's inputs are read and validated on the UI thread (`readForm`). An input error is shown at once and starts no computation; the previous tracks stay. Only a validated request (TLE lines, start, window, step, mark interval), plain data that can be posted to a worker, reaches the computation.
-- The drawing is computed in a worker (`drawClient.ts`). A request made while another is computing supersedes it: that worker is terminated rather than told to stop, since a computation cannot be interrupted from outside, so no stale drawing arrives.
+- The drawing is computed in a worker (`drawClient.ts`). A request made while another is computing supersedes it: that worker is terminated rather than told to stop, since a computation cannot be interrupted from outside, so no stale drawing arrives. The previous tracks stay on the map until the new drawing arrives.
 - The drawing is posted as plain objects (structured clone).
 
 ## Rendering
@@ -18,6 +23,7 @@ The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `
 
 - React owns the panel: the TLE text, start time, window, step and mark interval, the per-satellite table, playback state and the slider.
 - The map lives in a `Scene` (`render/scene.ts`) outside React: the canvas, the view, the unit cell and pointer input. `MapCanvas` hands it the tracks and passes the time through an imperative handle.
+- A computation runs in a transition, so its "computing" state drives the "Draw tracks" button.
 - `Playback` keeps the current time in a ref and writes the slider, the clock text and the map's time imperatively each frame; React state holds only whether it plays. It remounts for each drawing.
 
 ## Source layout

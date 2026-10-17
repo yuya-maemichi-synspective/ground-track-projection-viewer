@@ -13,13 +13,6 @@ The target is a viewer whose tracks grow over time without blocking interaction,
 
 ## Architecture
 
-### Threads
-
-- **Worker (computation):** SGP4 propagation, sub-satellite points, cut detection, splitting into base-square pieces, time marks, speed statistics. Input: TLEs, absolute start time, time range, step. Output: pieces and marks in base-square coordinates, per satellite, per time chunk.
-- **UI thread (rendering):** unit-cell cache, pattern fill, live positions, controls. Never propagates more than one point per satellite per frame.
-
-The worker is the only owner of propagation state. The UI thread holds immutable chunks it has received.
-
 ### Incremental propagation
 
 - Time is divided into chunks (for example 30 minutes). The worker produces chunks in order from the start time and continues past the initial window on request ("extend by N hours") or automatically while playback approaches the end of the computed range.
@@ -31,27 +24,6 @@ The worker is the only owner of propagation state. The UI thread holds immutable
 - The unit cell is layered: coastline layer (static, redrawn only on zoom or theme change) and track layer (appended to as chunks arrive). Appending draws only the new chunk's pieces under the four tile transforms; nothing is redrawn.
 - Pattern fill from the composed cell, as today. Live positions drawn on top from a single SGP4 evaluation per satellite per frame, still on the UI thread (microseconds).
 - Zoom invalidates both layers; the track layer is rebuilt from the retained chunks, in a transition.
-
-### React boundary
-
-React owns the panel: TLE text, start time, window, step, mark interval, the per-satellite table, playback state (playing, speed) and the slider. The canvas and the animation loop stay outside React state:
-
-- The canvas element is held by a ref; the render loop starts in an effect and reads playback state from a ref updated by React, not from props captured in closures.
-- The clock display updates through a deferred value or a throttled state update; per-frame state updates are avoided.
-
-Transitions apply where React re-renders in response to computation:
-
-```js
-const [isPending, start] = useTransition();
-function draw() {
-  start(async () => {
-    const first = await worker.propagate({ tles, t0, hours, dt });   // off-thread
-    setTracks(first);                                                // non-urgent update
-  });
-}
-```
-
-`isPending` drives the "computing" state of the button; the table and status update when the chunk arrives, without blocking typing in the TLE field or dragging the slider. Chunk arrivals for extensions are delivered the same way.
 
 ## Deferred: horizontal scrolling for Kavrayskiy VII
 
@@ -84,10 +56,7 @@ Out:
 
 ## Decided
 
-- The first increment only moves the current one-shot computation (`drawTracks`: propagation, marks, statistics) into a worker, with output and drawing unchanged; chunks and extension come after it. It is the smallest slice that removes the UI block (computing 48 h at 1 s steps for the three sample satellites took 1.9 s on the UI thread in the dev build, measured 2026-10-17).
-- A new "Draw tracks" request while one is computing replaces it: the worker is terminated and recreated, so no stale result arrives. The previous tracks stay on the map until the new result arrives.
 - The increment is accepted when pan, zoom, typing in the TLE field and the slider stay responsive while 48 h × 1 s computes, and a new request cuts the running one off. The stall after a result arrives (receiving it and rendering the unit cell) is measured and recorded, not bounded; the layered cell and typed arrays address it later.
-- Progress is shown only as the "computing" state of the button; chunk arrivals will show progress once chunks exist.
 
 ## Risks
 
