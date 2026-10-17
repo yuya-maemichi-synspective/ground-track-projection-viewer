@@ -74,7 +74,7 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
     view.y = drag.vy + (e.clientY - drag.y) / view.px;
     drawSoon();
   };
-  const onPointerUp = () => {
+  const onPointerEnd = () => {
     drag = null;
     canvas.classList.remove("dragging");
   };
@@ -92,7 +92,10 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
 
   canvas.addEventListener("pointerdown", onPointerDown);
   canvas.addEventListener("pointermove", onPointerMove);
-  canvas.addEventListener("pointerup", onPointerUp);
+  canvas.addEventListener("pointerup", onPointerEnd);
+  // A drag also ends when the browser takes the pointer over (a touch scroll, a system gesture) or loses capture.
+  canvas.addEventListener("pointercancel", onPointerEnd);
+  canvas.addEventListener("lostpointercapture", onPointerEnd);
   // Not passive: the page itself must not scroll or zoom on the wheel.
   canvas.addEventListener("wheel", onWheel, { passive: false });
   window.addEventListener("resize", resize);
@@ -113,7 +116,9 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
       cancelAnimationFrame(raf);
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
-      canvas.removeEventListener("pointerup", onPointerUp);
+      canvas.removeEventListener("pointerup", onPointerEnd);
+      canvas.removeEventListener("pointercancel", onPointerEnd);
+      canvas.removeEventListener("lostpointercapture", onPointerEnd);
       canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("resize", resize);
       scheme.removeEventListener("change", onScheme);
