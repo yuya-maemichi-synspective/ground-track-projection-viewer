@@ -20,6 +20,9 @@ export const epochMs = (rec: SatRec): number => (rec.jdsatepoch - 2440587.5) * 8
 /** Inclination of the element set in degrees. */
 export const inclinationDeg = (rec: SatRec): number => (rec.inclo * 180) / Math.PI;
 
+/** Orbital period of the element set in ms, from its mean motion as given in the TLE (`nokozai`, rad/min). */
+export const periodMs = (rec: SatRec): number => ((2 * Math.PI) / rec.nokozai) * 60000;
+
 /** Geodetic sub-satellite point at Unix time ms, or null where SGP4 fails. */
 export function subpoint(rec: SatRec, ms: number): LonLat | null {
   const d = new Date(ms);
@@ -55,6 +58,11 @@ if (import.meta.vitest) {
     it("reads epoch and inclination", () => {
       expect(new Date(epochMs(rec)).toISOString()).toBe("2025-11-21T00:00:00.000Z");
       expect(inclinationDeg(rec)).toBeCloseTo(97.4, 6);
+    });
+
+    it("reads the orbital period from the mean motion", () => {
+      // 15.02237003 revolutions per day in the sample's line 2.
+      expect(periodMs(rec) / 60000).toBeCloseTo(1440 / 15.02237003, 1);
     });
 
     it("rejects unreadable elements", () => {
