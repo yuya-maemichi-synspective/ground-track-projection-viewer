@@ -18,9 +18,15 @@ export const MAX_PX = 1500;
  */
 export const MAX_CELL_SIDE = 4096;
 
-/** The scale (device pixels per map unit) to render the unit cell at for a view scale `s`, capped by MAX_CELL_SIDE. */
-export const cellScale = (s: number): number =>
-  Math.min(s, MAX_CELL_SIDE / Math.max(CELL.x1 - CELL.x0, CELL.y1 - CELL.y0));
+/**
+ * The scale (device pixels per map unit) to render the unit cell at for a view scale `s`, capped by MAX_CELL_SIDE.
+ * It is rounded down so the square cell is a whole number of device pixels: the pattern then repeats at exactly
+ * one cell, and copies far from the origin stay aligned with what is drawn over them at exact positions.
+ */
+export const cellScale = (s: number): number => {
+  const side = CELL.x1 - CELL.x0;
+  return Math.floor(Math.min(s * side, MAX_CELL_SIDE)) / side;
+};
 
 /** Initial zoom: the base square fits the shorter viewport side with margin. */
 export const initialPx = (shorterSide: number): number => shorterSide / 2.6;
@@ -180,6 +186,13 @@ if (import.meta.vitest) {
   describe("cellScale", () => {
     it("keeps scales whose cell fits the side limit", () => {
       expect(cellScale(500)).toBe(500);
+    });
+
+    it("makes the cell a whole number of device pixels, so the pattern repeats at exactly one cell", () => {
+      for (const s of [333.3, 590.77, 1234.5]) {
+        expect(Number.isInteger((CELL.x1 - CELL.x0) * cellScale(s))).toBe(true);
+        expect(Number.isInteger((CELL.y1 - CELL.y0) * cellScale(s))).toBe(true);
+      }
     });
 
     it("caps the scale so the cell's longer side is MAX_CELL_SIDE", () => {
