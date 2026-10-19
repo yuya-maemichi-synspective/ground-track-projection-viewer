@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { formatUtc } from "./draw";
 
 const SPEEDS = [1, 10, 60, 600];
 
@@ -30,7 +29,8 @@ export function Playback({
     (sec: number) => {
       now.current = Math.max(0, Math.min(spanSec, sec));
       slider.current!.value = String(Math.round((1000 * now.current) / spanSec));
-      clock.current!.textContent = formatUtc(t0ms + now.current * 1000);
+      // Always three subsecond digits, so the text keeps its width while the clock runs.
+      clock.current!.textContent = new Date(t0ms + now.current * 1000).toISOString();
       onTime(t0ms + now.current * 1000);
     },
     [t0ms, spanSec, onTime],
