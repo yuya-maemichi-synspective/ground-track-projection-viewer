@@ -3,7 +3,7 @@ import { peirce, type Point } from "../geo/peirce";
 import { periodMs, subpoint } from "../orbit/propagate";
 import { clipPieces, marksWithin } from "../track/span";
 import { readTheme, renderCell, type DrawnTrack, type Theme } from "./cell";
-import { cellScale, clampPx, drawEmphasis, drawMap, drawPositions, initialPx, type View } from "./frame";
+import { cellScale, clampPx, drawEmphasis, drawMap, drawPositions, initialPx, minPx, type View } from "./frame";
 
 /** The imperative map: owns the canvas, the view, the rendered unit cell and the pointer interaction. */
 export type Scene = {
@@ -33,6 +33,7 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
   let patternDpr = 0;
   let theme: Theme = readTheme();
   const dpr = () => window.devicePixelRatio || 1;
+  const floor = () => minPx(Math.max(innerWidth, innerHeight));
 
   const draw = () => {
     if (!pattern || patternDpr !== dpr()) {
@@ -76,7 +77,10 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
     canvas.height = innerHeight * dpr();
     canvas.style.width = `${innerWidth}px`;
     canvas.style.height = `${innerHeight}px`;
-    if (!view.px) view.px = initialPx(Math.min(innerWidth, innerHeight));
+    // A larger window raises the zoom floor, so the zoom is clamped again.
+    const px = clampPx(view.px || initialPx(Math.min(innerWidth, innerHeight)), floor());
+    if (px !== view.px) pattern = null;
+    view.px = px;
     draw();
   };
 
@@ -98,7 +102,7 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
   };
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
-    view.px = clampPx(view.px * Math.exp(-e.deltaY * 0.0015));
+    view.px = clampPx(view.px * Math.exp(-e.deltaY * 0.0015), floor());
     pattern = null;
     draw();
   };

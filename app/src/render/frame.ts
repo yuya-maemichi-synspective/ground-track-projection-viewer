@@ -4,8 +4,14 @@ import { MARK_RADIUS, TRACK_WIDTH, type Theme } from "./cell";
 /** The viewport: (x, y) is the map point at the viewport center, px the CSS pixels per map unit. */
 export type View = { x: number; y: number; px: number };
 
-/** Lower bound on the zoom, in CSS pixels per map unit. */
-export const MIN_PX = 40;
+/**
+ * Most unit cells the longer viewport side can show at the lowest zoom. Further out the view only repeats the
+ * same cell smaller, while the copies to draw every frame grow with the square of the count.
+ */
+export const MAX_CELLS_ACROSS = 4;
+
+/** Lower bound on the zoom, in CSS pixels per map unit, for a viewport whose longer side is `longerSide` CSS px. */
+export const minPx = (longerSide: number): number => longerSide / (MAX_CELLS_ACROSS * (CELL.x1 - CELL.x0));
 
 /** Upper bound on the zoom, in CSS pixels per map unit. */
 export const MAX_PX = 1500;
@@ -31,8 +37,8 @@ export const cellScale = (s: number): number => {
 /** Initial zoom: the base square fits the shorter viewport side with margin. */
 export const initialPx = (shorterSide: number): number => shorterSide / 2.6;
 
-/** Clamps a zoom to [MIN_PX, MAX_PX]. */
-export const clampPx = (px: number): number => Math.max(MIN_PX, Math.min(MAX_PX, px));
+/** Clamps a zoom to [min, MAX_PX]; `min` is the floor from {@link minPx}. */
+export const clampPx = (px: number, min: number): number => Math.max(min, Math.min(MAX_PX, px));
 
 /**
  * The range of unit-cell translations (i, j), in cell periods, whose copies can intersect a viewport of halfW ×
@@ -201,9 +207,15 @@ if (import.meta.vitest) {
     });
   });
 
+  describe("minPx", () => {
+    it("fits MAX_CELLS_ACROSS cells along the longer viewport side", () => {
+      expect((1600 / minPx(1600)) / (CELL.x1 - CELL.x0)).toBe(MAX_CELLS_ACROSS);
+    });
+  });
+
   describe("clampPx", () => {
     it("clamps to the zoom range", () => {
-      expect([clampPx(1), clampPx(500), clampPx(1e6)]).toEqual([MIN_PX, 500, MAX_PX]);
+      expect([clampPx(1, 100), clampPx(500, 100), clampPx(1e6, 100)]).toEqual([100, 500, MAX_PX]);
     });
   });
 }

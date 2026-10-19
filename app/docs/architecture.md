@@ -19,6 +19,7 @@ The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `
 
 - **Unit cell:** the 2×2 block of tiles that fills the plane by translation. It is rendered offscreen with tile outlines, coastlines, the tracks faded and the start squares, each under the four tile transforms, and rendered again once per zoom, theme or set of tracks. Panning is one pattern fill of it.
 - The cell is a whole number of device pixels, so the pattern repeats at exactly one cell and far copies stay aligned with what is drawn over them. Its side is capped (`MAX_CELL_SIDE`) to stay within canvas limits, so the cell is stretched at deep zoom. It is rendered for the current device-pixel ratio, which is watched directly because a move to another display need not fire `resize`.
+- The lowest zoom shows at most four unit cells along the longer viewport side (`MAX_CELLS_ACROSS`): further out the view only repeats the same cell smaller, while the copies drawn every frame grow with the square of the count.
 - **Trail behind the clock:** a long window fills the map with passes too dense to follow, so the whole window is drawn faint in the cell, and the revolution up to the clock in each satellite's own period is drawn over it at full strength every frame, with its time marks (`clipPieces`, `marksWithin`).
 - **Current positions:** one SGP4 evaluation per satellite per redraw, drawn on top.
 
