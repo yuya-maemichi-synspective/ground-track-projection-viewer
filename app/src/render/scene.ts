@@ -1,8 +1,9 @@
 import { COAST_PIECES } from "../geo/coast";
 import { peirce, type Point } from "../geo/peirce";
-import { subpoint } from "../orbit/propagate";
+import { periodMs, subpoint } from "../orbit/propagate";
+import { clipPieces, marksWithin } from "../track/span";
 import { readTheme, renderCell, type DrawnTrack, type Theme } from "./cell";
-import { cellScale, clampPx, drawMap, drawPositions, initialPx, type View } from "./frame";
+import { cellScale, clampPx, drawEmphasis, drawMap, drawPositions, initialPx, type View } from "./frame";
 
 /** The imperative map: owns the canvas, the view, the rendered unit cell and the pointer interaction. */
 export type Scene = {
@@ -16,7 +17,8 @@ export type Scene = {
 
 /**
  * Attaches the map to a full-window canvas. The unit cell is rendered once per zoom, theme or track change and
- * panning is a single pattern fill; current positions take one SGP4 evaluation per satellite per frame.
+ * panning is a single pattern fill; the trail behind the clock is drawn over it every frame, and current positions
+ * take one SGP4 evaluation per satellite per frame.
  */
 export function createScene(canvas: HTMLCanvasElement): Scene {
   const ctx = canvas.getContext("2d")!;
@@ -42,6 +44,16 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
     }
     drawMap(ctx, pattern, patternScale, view, dpr(), theme);
     if (timeMs === null) return;
+    const t = timeMs;
+    const spans = tracks.map((tr) => {
+      const from = t - periodMs(tr.rec);
+      return {
+        pieces: clipPieces(tr.pieces, from, t),
+        marks: marksWithin(tr.marks, from, t),
+        color: tr.color,
+      };
+    });
+    drawEmphasis(ctx, spans, view, dpr());
     const positions: { p: Point; color: string }[] = [];
     for (const tr of tracks) {
       const sp = subpoint(tr.rec, timeMs);

@@ -17,8 +17,9 @@ The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `
 
 ## Rendering
 
-- **Unit cell:** the 2×2 block of tiles that fills the plane by translation. It is rendered offscreen with tile outlines, coastlines, the tracks with their time marks and the start squares, each under the four tile transforms, and rendered again once per zoom, theme or set of tracks. Panning is one pattern fill of it.
+- **Unit cell:** the 2×2 block of tiles that fills the plane by translation. It is rendered offscreen with tile outlines, coastlines, the tracks faded and the start squares, each under the four tile transforms, and rendered again once per zoom, theme or set of tracks. Panning is one pattern fill of it.
 - Its side is capped (`MAX_CELL_SIDE`) to stay within canvas limits, so the cell is stretched at deep zoom. It is rendered for the current device-pixel ratio, which is watched directly because a move to another display need not fire `resize`.
+- **Trail behind the clock:** a long window fills the map with passes too dense to follow, so the whole window is drawn faint in the cell, and the revolution up to the clock in each satellite's own period is drawn over it at full strength every frame, with its time marks (`clipPieces`, `marksWithin`).
 - **Current positions:** one SGP4 evaluation per satellite per redraw, drawn on top.
 
 ## React boundary
@@ -36,7 +37,7 @@ The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `
 | `orbit/` | TLE parsing and SGP4 propagation to sub-satellite points. `sgp4-parity.test.ts` checks it against satellite.js 5. DOM-free. |
 | `track/` | Track assembly (`build.ts`), time marks, apparent-speed statistics, and the span of a track between two times. DOM-free. |
 | `render/cell.ts` | Rendering the unit cell. |
-| `render/frame.ts` | Zoom bounds, the cell's scale, and the per-frame drawing: pattern fill and current positions. |
+| `render/frame.ts` | Zoom bounds, the cell's scale, and the per-frame drawing: pattern fill, trail and current positions. |
 | `render/scene.ts` | The imperative map: canvas, view, cell cache, pointer input. |
 | `draw.ts` | Reading the panel into a request, and computing the drawing for a request. DOM-free. |
 | `draw.worker.ts`, `drawClient.ts` | The worker, and the client that posts requests to it and terminates a superseded one. |

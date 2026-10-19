@@ -1,5 +1,5 @@
 import { CELL, TILE_TRANSFORMS, type Point } from "../geo/peirce";
-import type { Theme } from "./cell";
+import { MARK_RADIUS, TRACK_WIDTH, type Theme } from "./cell";
 
 /** The viewport: (x, y) is the map point at the viewport center, px the CSS pixels per map unit. */
 export type View = { x: number; y: number; px: number };
@@ -68,6 +68,68 @@ export function drawMap(
   pattern.setTransform(new DOMMatrix().scaleSelf(s / patternScale));
   ctx.fillStyle = pattern;
   ctx.fillRect(-tx, -ty, W, H);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+/** The trail of a track behind the clock, one period long, in base-square coordinates, with the track's color. */
+export type Emphasis = { pieces: readonly (readonly Point[])[]; marks: readonly Point[]; color: string };
+
+/**
+ * Draws each track's trail behind the clock at full strength over the map, with its time marks, once per tile
+ * copy that reaches the view. Each tile's span is built once as a path in map units and stroked under the
+ * transform of each copy.
+ */
+export function drawEmphasis(ctx: CanvasRenderingContext2D, spans: readonly Emphasis[], view: View, dpr: number) {
+  const s = view.px * dpr;
+  const { width: W, height: H } = ctx.canvas;
+  const halfW = W / 2 / s;
+  const halfH = H / 2 / s;
+  const { i0, i1, j0, j1 } = visibleCells(view.x, view.y, halfW, halfH);
+  const cw = CELL.x1 - CELL.x0;
+  const ch = CELL.y1 - CELL.y0;
+  const r = (MARK_RADIUS * dpr) / s;
+  // How far a line or mark reaches beyond the points that define it, in map units.
+  const reach = Math.max(r, (TRACK_WIDTH * dpr) / s);
+  ctx.lineJoin = "round";
+  for (const { pieces, marks, color } of spans)
+    for (const m of TILE_TRANSFORMS) {
+      const line = new Path2D();
+      const dots = new Path2D();
+      let [xMin, yMin, xMax, yMax] = [Infinity, Infinity, -Infinity, -Infinity];
+      const extend = ([x, y]: Point) => {
+        xMin = Math.min(xMin, x);
+        yMin = Math.min(yMin, y);
+        xMax = Math.max(xMax, x);
+        yMax = Math.max(yMax, y);
+      };
+      for (const piece of pieces)
+        piece.forEach((p, k) => {
+          const q = m(p);
+          extend(q);
+          if (k) line.lineTo(q[0], q[1]);
+          else line.moveTo(q[0], q[1]);
+        });
+      for (const p of marks) {
+        const q = m(p);
+        extend(q);
+        dots.moveTo(q[0] + r, q[1]);
+        dots.arc(q[0], q[1], r, 0, 2 * Math.PI);
+      }
+      if (xMin > xMax) continue;
+      for (let i = i0; i <= i1; i++)
+        for (let j = j0; j <= j1; j++) {
+          const ox = i * cw - view.x;
+          const oy = j * ch - view.y;
+          if (xMax + ox < -halfW - reach || xMin + ox > halfW + reach) continue;
+          if (yMax + oy < -halfH - reach || yMin + oy > halfH + reach) continue;
+          ctx.setTransform(s, 0, 0, -s, W / 2 + ox * s, H / 2 - oy * s);
+          ctx.lineWidth = (TRACK_WIDTH * dpr) / s;
+          ctx.strokeStyle = color;
+          ctx.stroke(line);
+          ctx.fillStyle = color;
+          ctx.fill(dots);
+        }
+    }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 

@@ -7,6 +7,18 @@ export type Theme = { bg: string; paper: string; coast: string; frame: string };
 /** A track with the color it is drawn in. */
 export type DrawnTrack = Track & { color: string };
 
+/** Width of a track line, in CSS pixels. */
+export const TRACK_WIDTH = 1.6;
+
+/** Radius of a time mark, in CSS pixels. */
+export const MARK_RADIUS = 2.6;
+
+/**
+ * Opacity of the whole window's tracks in the unit cell. They show the repeat pattern; the trail behind the clock
+ * is drawn over them at full strength.
+ */
+export const FADED_ALPHA = 0.25;
+
 /** Track colors, assigned in input order and repeated. */
 export const TRACK_COLORS = ["#D5461F", "#1F6FD5", "#2A9D4A", "#8E44AD", "#E0A800", "#0E9AA7", "#C2185B", "#6D4C41"];
 
@@ -19,8 +31,8 @@ export function readTheme(): Theme {
 
 /**
  * Renders the unit cell (the 2×2 block of tiles) into `target` at `scale` device pixels per map unit: tile
- * outlines, coastlines, tracks, time marks and start squares, each drawn under the four tile transforms. Pixel
- * (0, 0) of the target is map point (CELL.x0, CELL.y1).
+ * outlines, coastlines, faded tracks and start squares, each drawn under the four tile transforms. Time marks are
+ * left to the trail behind the clock. Pixel (0, 0) of the target is map point (CELL.x0, CELL.y1).
  */
 export function renderCell(
   target: HTMLCanvasElement,
@@ -71,15 +83,11 @@ export function renderCell(
     for (const piece of coast) polyline(piece, m);
     for (const tr of tracks) {
       b.strokeStyle = tr.color;
-      b.lineWidth = 1.6 * dpr;
+      b.lineWidth = TRACK_WIDTH * dpr;
+      b.globalAlpha = FADED_ALPHA;
       for (const piece of tr.pieces) polyline(piece.points, m);
+      b.globalAlpha = 1;
       b.fillStyle = tr.color;
-      for (const { at } of tr.marks) {
-        const [px, py] = toPx(m(at));
-        b.beginPath();
-        b.arc(px, py, 2.6 * dpr, 0, 2 * Math.PI);
-        b.fill();
-      }
       if (tr.start) {
         const [px, py] = toPx(m(tr.start));
         b.strokeStyle = theme.paper;
