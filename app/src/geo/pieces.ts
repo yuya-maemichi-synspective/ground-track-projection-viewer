@@ -14,16 +14,33 @@ export function splitAtCuts(
   project: (lon: number, lat: number) => Point | null = peirce,
   crossed: (lon0: number, lat0: number, lon1: number, lat1: number) => boolean = crossesCut,
 ): Point[][] {
-  const pieces: Point[][] = [];
+  return splitAtCutsIndexed(line, project, crossed).map((r) => r.points);
+}
+
+/**
+ * Splits as {@link splitAtCuts} does, and tells for each piece the index in `line` of its first point. A piece
+ * is a run of consecutive points of the line, so point i of a piece is point `first + i` of the line.
+ */
+export function splitAtCutsIndexed(
+  line: readonly LonLat[],
+  project: (lon: number, lat: number) => Point | null = peirce,
+  crossed: (lon0: number, lat0: number, lon1: number, lat1: number) => boolean = crossesCut,
+): { points: Point[]; first: number }[] {
+  const pieces: { points: Point[]; first: number }[] = [];
   let piece: Point[] = [];
+  let first = 0;
   line.forEach(([lon, lat], k) => {
     const p = project(lon, lat);
     if (!p || (k > 0 && crossed(line[k - 1][0], line[k - 1][1], lon, lat))) {
-      if (piece.length > 1) pieces.push(piece);
+      if (piece.length > 1) pieces.push({ points: piece, first });
       piece = p ? [p] : [];
-    } else piece.push(p);
+      first = k;
+    } else {
+      if (!piece.length) first = k;
+      piece.push(p);
+    }
   });
-  if (piece.length > 1) pieces.push(piece);
+  if (piece.length > 1) pieces.push({ points: piece, first });
   return pieces;
 }
 
@@ -59,6 +76,17 @@ if (import.meta.vitest) {
         [[3, 0], [4, 0]],
         [[6, 0], [7, 0]],
       ]);
+    });
+
+    it("tells where in the line each piece starts", () => {
+      const line: LonLat[] = [[-3, 0], [-2, 0], [-1, 0], [1, 0], [2, 0]];
+      expect(splitAtCutsIndexed(line, identity, cutAtZero).map((r) => r.first)).toEqual([0, 3]);
+    });
+
+    it("tells where a piece starts after a point the projection cannot place", () => {
+      const holeAt5 = (lon: number, lat: number): Point | null => (lon === 5 ? null : [lon, lat]);
+      const line: LonLat[] = [[3, 0], [4, 0], [5, 0], [6, 0], [7, 0]];
+      expect(splitAtCutsIndexed(line, holeAt5, cutAtZero).map((r) => r.first)).toEqual([0, 3]);
     });
 
     it("uses the Peirce projection and its cuts by default", () => {

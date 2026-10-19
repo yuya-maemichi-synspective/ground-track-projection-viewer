@@ -72,10 +72,10 @@ export function renderCell(
     for (const tr of tracks) {
       b.strokeStyle = tr.color;
       b.lineWidth = 1.6 * dpr;
-      for (const piece of tr.pieces) polyline(piece, m);
+      for (const piece of tr.pieces) polyline(piece.points, m);
       b.fillStyle = tr.color;
-      for (const p of tr.marks) {
-        const [px, py] = toPx(m(p));
+      for (const { at } of tr.marks) {
+        const [px, py] = toPx(m(at));
         b.beginPath();
         b.arc(px, py, 2.6 * dpr, 0, 2 * Math.PI);
         b.fill();
