@@ -51,9 +51,13 @@ Out:
 
 ## Decisions to make before starting
 
-- How a long track stays readable: a window of many orbits (48 h is about 30 revolutions in low Earth orbit) shows the repeat pattern but fills the map with lines too dense to follow one pass.
 - Chunk length and the retention limit (drop chunks older than N hours behind the clock, or keep all).
 - Whether extension is manual, automatic during playback, or both.
+
+## Decided
+
+- A window of many orbits (48 h is about 30 revolutions in low Earth orbit) shows the repeat pattern but fills the map with lines too dense to follow one pass. The increment after the worker, still before chunks, draws the whole window faint and, on top of it at full strength, the revolution up to the clock in each satellite's own period, trailing the satellite and following the clock every frame. Time marks are drawn only inside that span; the start squares stay at full strength. It applies to every window, playing or paused, with no panel control, and the speed table still covers the whole window.
+- That increment is accepted when one pass can be followed by eye at 48 h × 1 s for the three sample satellites. The drawing cost per frame during playback is measured and recorded, not bounded; the emphasized span is thinned if it proves heavy.
 
 ## Risks
 
