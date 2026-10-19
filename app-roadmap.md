@@ -54,10 +54,6 @@ Out:
 - Chunk length and the retention limit (drop chunks older than N hours behind the clock, or keep all).
 - Whether extension is manual, automatic during playback, or both.
 
-## Decided
-
-- That increment is accepted when one pass can be followed by eye at 48 h × 1 s for the three sample satellites. The drawing cost per frame during playback is measured and recorded, not bounded; the emphasized span is thinned if it proves heavy.
-
 ## Risks
 
 - Time marks at exact intervals need the sample on both sides of the mark time; a mark on a chunk boundary must be computed by whichever chunk holds the later sample.
