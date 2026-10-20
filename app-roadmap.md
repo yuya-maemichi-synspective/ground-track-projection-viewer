@@ -16,14 +16,9 @@ The target is a viewer whose tracks grow over time without blocking interaction,
 ### Incremental propagation
 
 - Time is divided into chunks of 30 minutes, rounded to a whole number of steps (round(1800 / dt), at least one), counted from the start time. The worker produces chunks in order from the start time and continues past the initial window automatically, whenever the UI asks for the range up to a time.
-- Each chunk carries its own pieces (split at cuts) so that chunks are independent; a piece never spans two chunks. Chunk boundaries fall on samples, and the last piece of a chunk and the first of the next share their boundary sample so there is no visual gap.
-- A time mark belongs to the chunk whose span holds it, start included and end excluded, so both samples around it are in that chunk.
-- Speed statistics are kept per chunk as count, mean, sum of squared deviations, min and max, and merged pairwise (Chan et al.) for the chunks held, so CV and ratio need no pass over the samples and do not lose precision the way Σs² − n·mean² does.
 
 ### Rendering
 
-- An arriving chunk is drawn onto the rendered unit cell: only its pieces, under the four tile transforms; nothing is redrawn. A coastline layer kept apart from the tracks follows only if rebuilding the whole cell proves heavy.
-- Pattern fill from the cell, as today. Live positions drawn on top from a single SGP4 evaluation per satellite per frame, still on the UI thread (microseconds).
 - Zoom, a theme change and a dropped chunk rebuild the cell from the chunks held.
 
 ## Deferred: horizontal scrolling for Kavrayskiy VII
@@ -58,10 +53,9 @@ Out:
 - Chunks more than 48 h behind the clock, the panel's longest window, are dropped. The slider spans the chunks held: extension widens it to the right, a drop narrows it from the left, and dropped time cannot be returned to. A start square disappears with its chunk.
 - A drop rebuilds the cell's tracks from the chunks held, as a zoom does, so the faint tracks match the slider's range; appending cannot erase.
 - The speed table covers the chunks held.
-- The trail behind the clock is found by picking the chunks that overlap it and searching each; positions found in one frame are not carried to the next, which keeps the search a pure function and correct after a jump of the slider. Carrying them follows only if the search proves heavy.
-- Chunks are posted in their current shape (structured clone): a 30-minute chunk at 1 s steps is 1800 points per satellite, far below the ~10⁵ points where typed arrays with transfer would matter.
 
 ## Risks
 
+- Rebuilding the cell on every drop pauses the UI thread for about 105 ms (measured at 48 h × 1 s), and at the fastest speed, 600×, a chunk passes in 3 s. To decide before retention: dropping in batches (for example once 6 h are past the limit) or rebuilding off the UI thread. Keeping the coastlines in a layer of their own saves little, since the tracks are most of the drawing.
 - Pattern fill size grows with zoom; the cap on pixels per half side stays.
 - Two sources of truth for playback state (React state and the loop's ref) must be kept in sync in one place.

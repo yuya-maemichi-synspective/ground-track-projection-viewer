@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { INITIAL_FORM, readForm, type Drawing, type DrawRequest } from "./draw";
+import { appendChunk, finishDrawing, INITIAL_FORM, readForm, startDrawing, type Drawing, type DrawRequest } from "./draw";
 import { createDrawClient, type DrawClient } from "./drawClient";
 import { MapCanvas, type MapHandle } from "./MapCanvas";
 import { Panel } from "./Panel";
@@ -19,21 +19,31 @@ export default function App() {
   const [status, setStatus] = useState("");
   const [computing, startTransition] = useTransition();
   const client = useRef<DrawClient | null>(null);
+  const lastId = useRef(0);
   const map = useRef<MapHandle>(null);
   const showTime = useCallback((ms: number) => map.current?.showTime(ms), []);
 
-  // A computation keeps the previous tracks on the map until its drawing arrives; a newer request supersedes a
-  // running one, whose drawing then never arrives.
+  // A computation keeps the previous tracks on the map until its first chunk arrives, and the drawing grows by a
+  // chunk at a time from then on; a newer request supersedes a running one, whose parts then stop arriving.
   const compute = useCallback((request: DrawRequest) => {
     const c = client.current;
     if (!c) return;
+    const id = ++lastId.current;
     startTransition(async () => {
+      let building: Drawing | null = null;
+      // Not a transition: one started while this async action is pending would be committed with the action, at
+      // its end, so no chunk would show before the last.
+      const show = (d: Drawing) => setDrawn({ ...d, id });
       try {
-        const d = await c.draw(request);
-        if (!d) return;
+        const end = await c.draw(request, (part) => {
+          if (part.kind === "start") building = startDrawing(part);
+          else show((building = appendChunk(building!, part)));
+        });
+        if (!end) return;
+        const done = finishDrawing(building!);
         startTransition(() => {
-          setStatus(d.status);
-          setDrawn((prev) => ({ ...d, id: (prev?.id ?? 0) + 1 }));
+          setStatus(end.status);
+          setDrawn({ ...done, id });
         });
       } catch (e) {
         startTransition(() => setStatus((e as Error).message));

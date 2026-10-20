@@ -33,14 +33,13 @@ export function subpoint(rec: SatRec, ms: number): LonLat | null {
 }
 
 /**
- * Samples the sub-satellite point every dt seconds over a window of the given hours starting at t0ms. Steps
- * where SGP4 fails are omitted, so t may have gaps.
+ * Samples the sub-satellite point at steps `from` to `to`, both included, of dt seconds from t0ms. Steps where
+ * SGP4 fails are omitted, so t may have gaps.
  */
-export function propagate(rec: SatRec, t0ms: number, hours: number, dt: number): Samples {
-  const n = Math.floor((hours * 3600) / dt);
+export function propagate(rec: SatRec, t0ms: number, dt: number, from: number, to: number): Samples {
   const points: LonLat[] = [];
   const t: number[] = [];
-  for (let k = 0; k < n; k++) {
+  for (let k = from; k <= to; k++) {
     const s = subpoint(rec, t0ms + k * dt * 1000);
     if (!s) continue;
     points.push(s);
@@ -71,14 +70,20 @@ if (import.meta.vitest) {
   });
 
   describe("propagate", () => {
-    it("samples hours * 3600 / dt points at uniform steps", () => {
-      const s = propagate(rec, epochMs(rec), 1, 60);
+    it("samples every step from `from` to `to`", () => {
+      const s = propagate(rec, epochMs(rec), 60, 0, 59);
       expect(s.points).toHaveLength(60);
       expect(s.t.slice(0, 3)).toEqual([0, 60, 120]);
     });
 
+    it("times a later range of steps from t0ms, not from its first step", () => {
+      const s = propagate(rec, epochMs(rec), 60, 10, 12);
+      expect(s.t).toEqual([600, 660, 720]);
+      expect(s.points[0]).toEqual(propagate(rec, epochMs(rec), 60, 0, 10).points[10]);
+    });
+
     it("stays within the inclination in latitude", () => {
-      const s = propagate(rec, epochMs(rec), 2, 30);
+      const s = propagate(rec, epochMs(rec), 30, 0, 239);
       for (const [lon, lat] of s.points) {
         expect(Math.abs(lat)).toBeLessThanOrEqual(180 - 97.4 + 0.5);
         expect(Math.abs(lon)).toBeLessThanOrEqual(180);

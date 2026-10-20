@@ -1,5 +1,5 @@
 import { CELL, TILE_OUTLINES, TILE_TRANSFORMS, type Point } from "../geo/peirce";
-import type { Track } from "../track/build";
+import { trackStart, type Track, type TrackChunk } from "../track/build";
 
 /** Colors read from the page's CSS custom properties. */
 export type Theme = { bg: string; paper: string; coast: string; frame: string };
@@ -30,6 +30,12 @@ export function readTheme(): Theme {
 }
 
 /**
+ * What to draw of one track onto the unit cell: chunks of it, and whether its start square is still to be drawn,
+ * at the first of them that has a start.
+ */
+export type CellTrack = { color: string; chunks: readonly TrackChunk[]; withStart: boolean };
+
+/**
  * Renders the unit cell (the 2×2 block of tiles) into `target` at `scale` device pixels per map unit: tile
  * outlines, coastlines, faded tracks and start squares, each drawn under the four tile transforms. Time marks are
  * left to the trail behind the clock. Pixel (0, 0) of the target is map point (CELL.x0, CELL.y1).
@@ -48,7 +54,7 @@ export function renderCell(
   target.width = w;
   target.height = h;
   const b = target.getContext("2d")!;
-  const toPx = ([x, y]: Point): Point => [(x - x0) * scale, (y1 - y) * scale];
+  const toPx = pixelsOf(scale);
 
   b.fillStyle = theme.bg;
   b.fillRect(0, 0, w, h);
@@ -67,36 +73,130 @@ export function renderCell(
     b.stroke();
   }
 
-  const polyline = (pts: readonly Point[], m: (p: Point) => Point) => {
-    b.beginPath();
-    pts.forEach((p, i) => {
-      const [px, py] = toPx(m(p));
-      if (i) b.lineTo(px, py);
-      else b.moveTo(px, py);
-    });
-    b.stroke();
-  };
   b.lineJoin = "round";
-  for (const m of TILE_TRANSFORMS) {
-    b.strokeStyle = theme.coast;
-    b.lineWidth = 0.8 * dpr;
-    for (const piece of coast) polyline(piece, m);
-    for (const tr of tracks) {
-      b.strokeStyle = tr.color;
-      b.lineWidth = TRACK_WIDTH * dpr;
-      b.globalAlpha = FADED_ALPHA;
-      for (const piece of tr.pieces) polyline(piece.points, m);
-      b.globalAlpha = 1;
-      b.fillStyle = tr.color;
-      if (tr.start) {
-        const [px, py] = toPx(m(tr.start));
+  b.strokeStyle = theme.coast;
+  b.lineWidth = 0.8 * dpr;
+  for (const m of TILE_TRANSFORMS) for (const piece of coast) polyline(b, toPx, piece, m);
+  appendToCell(
+    target,
+    scale,
+    dpr,
+    theme,
+    tracks.map((tr) => ({ color: tr.color, chunks: tr.chunks, withStart: true })),
+  );
+}
+
+/**
+ * Draws more of the tracks onto a unit cell that {@link renderCell} rendered at the same scale: the faded pieces
+ * of the given chunks and the start squares still to be drawn, under the four tile transforms. Nothing already
+ * drawn is redrawn. Overlapping faded lines blend by drawing order, so the chunks are drawn one position at a time
+ * across the tracks: the cell then comes out the same however the chunks were split between calls.
+ */
+export function appendToCell(
+  target: HTMLCanvasElement,
+  scale: number,
+  dpr: number,
+  theme: Theme,
+  tracks: readonly CellTrack[],
+): void {
+  const b = target.getContext("2d")!;
+  const toPx = pixelsOf(scale);
+  b.lineJoin = "round";
+  const starts = tracks.map((tr) => (tr.withStart ? tr.chunks.findIndex((c) => c.first) : -1));
+  for (let k = 0; k < Math.max(0, ...tracks.map((tr) => tr.chunks.length)); k++)
+    for (const m of TILE_TRANSFORMS)
+      tracks.forEach((tr, i) => {
+        const c = tr.chunks[k];
+        if (!c) return;
+        b.strokeStyle = tr.color;
+        b.lineWidth = TRACK_WIDTH * dpr;
+        b.globalAlpha = FADED_ALPHA;
+        for (const piece of c.pieces) polyline(b, toPx, piece.points, m);
+        b.globalAlpha = 1;
+        if (starts[i] !== k || !c.first) return;
+        const [px, py] = toPx(m(c.first));
+        b.fillStyle = tr.color;
         b.strokeStyle = theme.paper;
         b.lineWidth = 1.5 * dpr;
         b.beginPath();
         b.rect(px - 4.5 * dpr, py - 4.5 * dpr, 9 * dpr, 9 * dpr);
         b.fill();
         b.stroke();
-      }
-    }
+      });
+}
+
+/**
+ * What a unit cell rendered for `prev` lacks to show `next`: for each track, the chunks it has gained and
+ * whether its start square is yet to be drawn. Null when `next` does not extend `prev` chunk by chunk, track by track,
+ * so the cell must be rendered again.
+ */
+export function cellAdditions(prev: readonly DrawnTrack[], next: readonly DrawnTrack[]): CellTrack[] | null {
+  if (prev.length !== next.length) return null;
+  const added: CellTrack[] = [];
+  for (let i = 0; i < next.length; i++) {
+    const [p, n] = [prev[i], next[i]];
+    const k = p.chunks.length;
+    if (p.rec !== n.rec || p.color !== n.color || n.chunks.length < k || (k && n.chunks[k - 1] !== p.chunks[k - 1]))
+      return null;
+    added.push({ color: n.color, chunks: n.chunks.slice(k), withStart: !trackStart(p) });
   }
+  return added;
+}
+
+/** Map point to pixel of a unit cell rendered at `scale`; pixel (0, 0) is map point (CELL.x0, CELL.y1). */
+const pixelsOf =
+  (scale: number) =>
+  ([x, y]: Point): Point => [(x - CELL.x0) * scale, (CELL.y1 - y) * scale];
+
+/** Strokes the polyline `pts`, transformed by `m`, in the current style. */
+function polyline(
+  b: CanvasRenderingContext2D,
+  toPx: (p: Point) => Point,
+  pts: readonly Point[],
+  m: (p: Point) => Point,
+) {
+  b.beginPath();
+  pts.forEach((p, i) => {
+    const [px, py] = toPx(m(p));
+    if (i) b.lineTo(px, py);
+    else b.moveTo(px, py);
+  });
+  b.stroke();
+}
+
+if (import.meta.vitest) {
+  const { describe, expect, it } = import.meta.vitest;
+  const chunk = (x: number): TrackChunk => ({
+    from: x,
+    to: x + 1,
+    pieces: [],
+    marks: [],
+    first: x ? [x, 0] : null,
+    speeds: { n: 0, mean: 0, m2: 0, min: Infinity, max: -Infinity },
+  });
+  const rec = {} as DrawnTrack["rec"];
+  const track = (...chunks: TrackChunk[]): DrawnTrack => ({ name: "x", rec, inclination: 0, color: "red", chunks });
+  const [c0, c1, c2] = [chunk(0), chunk(1), chunk(2)];
+
+  describe("cellAdditions", () => {
+    it("adds the new chunks, and the start square while the track has none", () => {
+      expect(cellAdditions([track(c0)], [track(c0, c1, c2)])).toEqual([
+        { color: "red", chunks: [c1, c2], withStart: true },
+      ]);
+    });
+
+    it("does not add a start square again", () => {
+      expect(cellAdditions([track(c0, c1)], [track(c0, c1, c2)])![0].withStart).toBe(false);
+    });
+
+    it("renders again when the tracks are not an extension", () => {
+      const other = { ...track(c0), rec: {} as DrawnTrack["rec"] };
+      expect([
+        cellAdditions([track(c0)], [track(c0), track(c0)]),
+        cellAdditions([track(c0)], [other]),
+        cellAdditions([track(c0, c1)], [track(c0)]),
+        cellAdditions([track(c0, c1)], [track(c0, c2)]),
+      ]).toEqual([null, null, null, null]);
+    });
+  });
 }

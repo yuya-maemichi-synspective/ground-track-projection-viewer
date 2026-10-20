@@ -13,3 +13,9 @@ The emphasis increment at the same 48 h × 1 s, 2026-10-19, dev build, on a 2048
 - One redraw on a time change took 2.7 ms at the median and 3.9 ms at the 90th percentile, against 0.1 and 0.4 ms without the emphasized span. Playback looked smooth, so the span is not thinned.
 - Copying the drawing (structured clone, both directions in one thread) took 130 ms with the time of every point, against 109 ms without it.
 - Rendering the unit cell (2431 × 2431 pixels) took 105 ms.
+
+The first chunk increment at the same 48 h × 1 s, 2026-10-20, dev build, device-pixel ratio 2:
+
+- The map showed the first chunk within 0.45 s of the input, 0.3 s of which is the redraw delay, and grew until the last chunk about 2 s later.
+- No task on the UI thread ran over 50 ms, against the single 106–130 ms pause when the whole drawing arrived at once.
+- The cell grown chunk by chunk and the cell rendered again differed by at most 10 levels per channel; two renderings of the same tracks in a row already differed by up to 7, so the comparison cannot show more than that.

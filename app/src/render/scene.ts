@@ -1,13 +1,16 @@
 import { COAST_PIECES } from "../geo/coast";
 import { peirce, type Point } from "../geo/peirce";
 import { periodMs, subpoint } from "../orbit/propagate";
-import { clipPieces, marksWithin } from "../track/span";
-import { readTheme, renderCell, type DrawnTrack, type Theme } from "./cell";
+import { spanOf } from "../track/span";
+import { appendToCell, cellAdditions, readTheme, renderCell, type DrawnTrack, type Theme } from "./cell";
 import { cellScale, clampPx, drawEmphasis, drawMap, drawPositions, initialPx, minPx, type View } from "./frame";
 
 /** The imperative map: owns the canvas, the view, the rendered unit cell and the pointer interaction. */
 export type Scene = {
-  /** Replaces the drawn tracks; the unit cell is re-rendered. */
+  /**
+   * Replaces the drawn tracks. When they only gain chunks, those are drawn onto the rendered unit cell; otherwise
+   * the cell is rendered again.
+   */
   setTracks(tracks: readonly DrawnTrack[]): void;
   /** Sets the time (Unix ms) of the current-position markers, or hides them with null. */
   setTime(ms: number | null): void;
@@ -16,9 +19,9 @@ export type Scene = {
 };
 
 /**
- * Attaches the map to a full-window canvas. The unit cell is rendered once per zoom, theme or track change and
- * panning is a single pattern fill; the trail behind the clock is drawn over it every frame, and current positions
- * take one SGP4 evaluation per satellite per frame.
+ * Attaches the map to a full-window canvas. The unit cell is rendered once per zoom, theme or new set of tracks,
+ * and grows as the tracks gain chunks; panning is a single pattern fill; the trail behind the clock is drawn over
+ * it every frame, and current positions take one SGP4 evaluation per satellite per frame.
  */
 export function createScene(canvas: HTMLCanvasElement): Scene {
   const ctx = canvas.getContext("2d")!;
@@ -48,11 +51,7 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
     const t = timeMs;
     const spans = tracks.map((tr) => {
       const from = t - periodMs(tr.rec);
-      return {
-        pieces: clipPieces(tr.pieces, from, t),
-        marks: marksWithin(tr.marks, from, t),
-        color: tr.color,
-      };
+      return { ...spanOf(tr.chunks, from, t), color: tr.color };
     });
     drawEmphasis(ctx, spans, view, dpr());
     const positions: { p: Point; color: string }[] = [];
@@ -139,8 +138,13 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
 
   return {
     setTracks(next) {
+      const added = pattern && patternDpr === dpr() ? cellAdditions(tracks, next) : null;
       tracks = next;
-      pattern = null;
+      if (added) {
+        appendToCell(cell, patternScale, patternDpr, theme, added);
+        // A pattern holds a copy of the cell as it was, so it is made again.
+        pattern = ctx.createPattern(cell, "repeat")!;
+      } else pattern = null;
       draw();
     },
     setTime(ms) {

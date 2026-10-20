@@ -1,5 +1,5 @@
 import type { Point } from "../geo/peirce";
-import type { Mark, Piece } from "./build";
+import type { Mark, Piece, TrackChunk } from "./build";
 
 /**
  * The parts of the pieces between times `from` and `to` (Unix ms). An end that falls between two samples is
@@ -41,6 +41,18 @@ function countWhile(t: readonly number[], before: (x: number) => boolean): numbe
 /** The positions of the marks timed between `from` and `to` (Unix ms), both included. */
 export function marksWithin(marks: readonly Mark[], from: number, to: number): Point[] {
   return marks.filter((m) => m.t >= from && m.t <= to).map((m) => m.at);
+}
+
+/**
+ * The pieces and marks of the chunks between times `from` and `to` (Unix ms), clipped as {@link clipPieces} and
+ * {@link marksWithin} do. Only the chunks that overlap the span are searched.
+ */
+export function spanOf(chunks: readonly TrackChunk[], from: number, to: number): { pieces: Point[][]; marks: Point[] } {
+  const near = chunks.filter((c) => c.to >= from && c.from <= to);
+  return {
+    pieces: near.flatMap((c) => clipPieces(c.pieces, from, to)),
+    marks: near.flatMap((c) => marksWithin(c.marks, from, to)),
+  };
 }
 
 if (import.meta.vitest) {
@@ -90,6 +102,26 @@ if (import.meta.vitest) {
 
     it("keeps the marks timed within the span, ends included", () => {
       expect(marksWithin(marks, 10, 20)).toEqual([[10, 0], [20, 0]]);
+    });
+  });
+
+  describe("spanOf", () => {
+    const chunk = (from: number, to: number): TrackChunk => ({
+      from,
+      to,
+      pieces: [piece(from, (from + to) / 2, to)],
+      marks: [{ at: [from, 0], t: from }],
+      first: [from, 0],
+      speeds: { n: 0, mean: 0, m2: 0, min: Infinity, max: -Infinity },
+    });
+    const chunks = [chunk(0, 10), chunk(10, 20), chunk(20, 30)];
+
+    it("clips the chunks the span overlaps, across their boundary", () => {
+      expect(spanOf(chunks, 15, 25)).toEqual({ pieces: [[[15, 0], [20, 0]], [[20, 0], [25, 0]]], marks: [[20, 0]] });
+    });
+
+    it("leaves out the chunks outside the span", () => {
+      expect(spanOf(chunks, 31, 40)).toEqual({ pieces: [], marks: [] });
     });
   });
 }

@@ -3,7 +3,7 @@ import { toSatRec } from "./orbit/propagate";
 import { parseTle, SAMPLE_TLE, type Tle } from "./orbit/tle";
 import { parseRfc3339 } from "./rfc3339";
 import { TRACK_COLORS, type DrawnTrack } from "./render/cell";
-import { buildTrack, newestEpochMs } from "./track/build";
+import { buildChunk, chunkRanges, hasPoints, newestEpochMs, trackHead, type TrackChunk, type TrackHead } from "./track/build";
 
 /** The panel's inputs, as typed. */
 export type DrawForm = { tle: string; start: string; hours: string; dt: string; markMinutes: string };
@@ -17,8 +17,20 @@ export type DrawRequest = { sats: Tle[]; t0ms: number; hours: number; dt: number
 /** What reading the panel's inputs produced: a request, or a message saying why the input could not be read. */
 export type ReadResult = { ok: true; request: DrawRequest } | { ok: false; status: string };
 
-/** The tracks drawn for a request over its time span (empty when no satellite propagated), and a status message. */
-export type Drawing = { tracks: DrawnTrack[]; t0ms: number; spanSec: number; status: string };
+/** The tracks drawn for a request over its time span, with the chunks received so far. */
+export type Drawing = { tracks: DrawnTrack[]; t0ms: number; spanSec: number };
+
+/** Opens a computation: one head per satellite of the request, with its color, before any chunk. */
+export type DrawStart = { kind: "start"; heads: (TrackHead & { color: string })[]; t0ms: number; spanSec: number };
+
+/** One chunk of the window: each satellite's part of it, in the order of the heads. */
+export type DrawChunk = { kind: "chunk"; parts: TrackChunk[] };
+
+/** Closes a computation, with the status message to show. */
+export type DrawEnd = { kind: "end"; status: string };
+
+/** What a computation posts, in order: one start, the chunks in time order, one end. */
+export type DrawMessage = DrawStart | DrawChunk | DrawEnd;
 
 /**
  * The range, both ends included, of each numeric input of the panel, in the unit the panel shows: hours, seconds
@@ -71,27 +83,56 @@ export function readForm(form: DrawForm): ReadResult {
 }
 
 /**
- * Propagates every satellite of a validated request and assembles the colored tracks. When no satellite
- * propagates, the drawing has no tracks and the map should be cleared.
+ * Propagates every satellite of a validated request chunk by chunk, yielding the messages a worker posts. A
+ * satellite with no point that propagated and projected is named in the status.
  */
-export function computeTracks({ sats, t0ms, hours, dt, markInterval }: DrawRequest): Drawing {
-  const tracks: DrawnTrack[] = [];
-  let status = "";
-  sats.forEach((sat, i) => {
-    const tr = buildTrack(sat.name, toSatRec(sat) as SatRec, { t0ms, hours, dt, markInterval });
-    if (tr) tracks.push({ ...tr, color: TRACK_COLORS[i % TRACK_COLORS.length] });
-    else status = `${sat.name}: propagation produced no points.`;
-  });
-  const n = tracks.length;
-  if (n) status = `${n} track${n > 1 ? "s" : ""} from ${formatUtc(t0ms)}, ${hours} h at ${dt} s steps. Squares mark start points; the map repeats, so each start appears once per period.`;
-  return { tracks, t0ms, spanSec: hours * 3600, status };
+export function* computeDrawing({ sats, t0ms, hours, dt, markInterval }: DrawRequest): Generator<DrawMessage> {
+  const w = { t0ms, hours, dt, markInterval };
+  const recs = sats.map((sat) => toSatRec(sat) as SatRec);
+  const heads = sats.map((sat, i) => ({ ...trackHead(sat.name, recs[i]), color: TRACK_COLORS[i % TRACK_COLORS.length] }));
+  yield { kind: "start", heads, t0ms, spanSec: hours * 3600 };
+  const drawn = sats.map(() => false);
+  for (const range of chunkRanges(w)) {
+    const parts = recs.map((rec) => buildChunk(rec, w, range));
+    parts.forEach((c, i) => (drawn[i] ||= c.first !== null));
+    yield { kind: "chunk", parts };
+  }
+  const n = drawn.filter(Boolean).length;
+  const status = n
+    ? `${n} track${n > 1 ? "s" : ""} from ${formatUtc(t0ms)}, ${hours} h at ${dt} s steps. Squares mark start points; the map repeats, so each start appears once per period.`
+    : `${sats[drawn.lastIndexOf(false)].name}: propagation produced no points.`;
+  yield { kind: "end", status };
 }
+
+/** The drawing a computation opens, with no chunk yet. */
+export const startDrawing = ({ heads, t0ms, spanSec }: DrawStart): Drawing => ({
+  tracks: heads.map((h) => ({ ...h, chunks: [] })),
+  t0ms,
+  spanSec,
+});
+
+/** The drawing with one more chunk; the given drawing is left as it was. */
+export const appendChunk = (d: Drawing, { parts }: DrawChunk): Drawing => ({
+  ...d,
+  tracks: d.tracks.map((tr, i) => ({ ...tr, chunks: [...tr.chunks, parts[i]] })),
+});
+
+/** The drawing once every chunk has arrived: tracks with nothing to draw are left out. */
+export const finishDrawing = (d: Drawing): Drawing => ({ ...d, tracks: d.tracks.filter(hasPoints) });
 
 if (import.meta.vitest) {
   const { describe, expect, it } = import.meta.vitest;
+  // Receives every message of the computation for the form, as the UI does.
   const draw = (form: DrawForm) => {
     const r = readForm(form);
-    return r.ok ? computeTracks(r.request) : null;
+    if (!r.ok) return null;
+    let d: Drawing | null = null;
+    let status = "";
+    for (const m of computeDrawing(r.request))
+      if (m.kind === "start") d = startDrawing(m);
+      else if (m.kind === "chunk") d = appendChunk(d!, m);
+      else status = m.status;
+    return { ...finishDrawing(d!), status };
   };
 
   describe("readForm", () => {
@@ -133,7 +174,13 @@ if (import.meta.vitest) {
     });
   });
 
-  describe("computeTracks", () => {
+  describe("computeDrawing", () => {
+    it("posts a start, the chunks in time order, then an end", () => {
+      const r = readForm(INITIAL_FORM);
+      const kinds = r.ok ? [...computeDrawing(r.request)].map((m) => m.kind) : [];
+      expect(kinds).toEqual(["start", ...Array(6).fill("chunk"), "end"]);
+    });
+
     it("draws the sample", () => {
       const d = draw(INITIAL_FORM)!;
       expect(d.tracks.map((t) => t.color)).toEqual(TRACK_COLORS.slice(0, 3));
@@ -149,6 +196,17 @@ if (import.meta.vitest) {
       const d = draw({ ...INITIAL_FORM, tle, start: "2025-12-21T00:00:00Z" })!;
       expect(d.tracks).toEqual([]);
       expect(d.status).toBe("SYN-DECAYED: propagation produced no points.");
+    });
+  });
+
+  describe("appendChunk", () => {
+    it("leaves the drawing it extends as it was", () => {
+      const r = readForm(INITIAL_FORM);
+      const [start, chunk] = r.ok ? computeDrawing(r.request) : [];
+      const before = startDrawing(start as DrawStart);
+      const after = appendChunk(before, chunk as DrawChunk);
+      expect(before.tracks.map((t) => t.chunks.length)).toEqual([0, 0, 0]);
+      expect(after.tracks.map((t) => t.chunks.length)).toEqual([1, 1, 1]);
     });
   });
 }
