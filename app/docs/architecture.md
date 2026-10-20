@@ -7,21 +7,28 @@ The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `
 - **Worker (computation):** SGP4 propagation, sub-satellite points, cut detection, splitting into base-square pieces, time marks and speed statistics. It owns the chunk computation; the UI thread keeps a copy of each element set only for the periods and the current positions.
 - **UI thread (rendering and input):** the panel, the unit cell and its pattern fill, the trail behind the clock and the current positions. It holds the chunks it has received as immutable data, and propagates one point per satellite per redraw, for the current positions.
 
-## Requests
+## Requests and messages
 
 - The panel's inputs are read and validated on the UI thread (`readForm`). An input error is shown at once and starts no computation; the previous tracks stay. Only a validated request (TLE lines, start, window, step, mark interval), plain data that can be posted to a worker, reaches the computation.
-- The tracks redraw 300 ms after input pauses; the initial form is drawn at once. Input that cannot be read at that point stops the running computation, since its drawing would no longer match the panel.
+- The tracks redraw 300 ms after input pauses; the initial form is drawn at once. Input that cannot be read at that point stops a computation whose window is still running, since its drawing would no longer match the panel; a drawing past its window keeps extending.
 - The start time is an RFC 3339 date-time with a required offset, so no text is read as local time.
-- The drawing is computed in a worker (`drawClient.ts`). A request made while another is computing supersedes it: that worker is terminated rather than told to stop, since a computation cannot be interrupted from outside, so no stale drawing arrives. The previous tracks stay on the map until the new computation's first chunk arrives.
-- The worker answers in order (`DrawMessage`): one `start` with the satellites' heads, the window's chunks in time order, then one `end` with the status line.
+- The UI posts two commands (`DrawCommand`): `draw` opens a computation for a request, and `ensure(untilMs)` extends its computed range until it reaches a time. `ensure` is idempotent, so the UI decides how far ahead to compute and the worker remembers only where its range ends.
+- The worker answers in order (`DrawMessage`): one `start` with the satellites' heads, the window's chunks in time order, one `end` with the status line, then the chunks of extensions.
+- Every request starts a fresh worker, and a superseded one is terminated rather than told to stop: a computation cannot be interrupted from outside, and a worker past its window may still hold `ensure` requests whose chunks would otherwise arrive for the new drawing. The previous tracks stay on the map until the new computation's first chunk arrives.
+- A failure while computing the window shows its message in the status line. A failure while extending ends the worker; the drawing keeps what arrived and is not extended again.
 - Messages are posted as plain objects (structured clone). A chunk holds up to a few thousand points per satellite, far below the size where typed arrays with transfer would pay off.
 
 ## Chunks
 
-- The window is cut into chunks of round(1800 / dt) steps, at least one (`chunkRanges`). Consecutive chunks share their boundary step, so the last piece of a chunk and the first of the next meet without a gap, and no piece spans two chunks.
+- The window is cut into chunks of round(1800 / dt) steps, at least one (`chunkRanges`). Extensions continue with chunks of the same length. Consecutive chunks share their boundary step, so the last piece of a chunk and the first of the next meet without a gap, and no piece spans two chunks.
 - A chunk (`TrackChunk`) holds, per satellite, its pieces with the time of every point, its time marks, the position of its first sample that projects (where the track's start square goes) and a summary of its apparent speeds.
 - A time mark belongs to the chunk whose span holds it, start included and end excluded, so both samples around it are in that chunk.
 - Speed statistics are kept per chunk as count, mean, sum of squared deviations, min and max, and merged pairwise (Chan, Golub and LeVeque) over the chunks held. The speed table then needs no pass over the samples and keeps the precision that Σs² − n·mean² would lose.
+
+## The range held
+
+- **Extension:** the computed range is kept one period of the slowest satellite plus one chunk ahead of the clock (`aheadMs`, `extensionTarget`), so the faint track one revolution ahead is drawn even with the slider at its right end. Extension is automatic and follows the clock: the playback clock asks for it when it moves, so a paused clock asks for nothing, and playback stops at the end of the range held if the extension falls behind. The window field sets only the initial range.
+- The slider covers the range computed. The status line keeps describing the request as read (start, window, step).
 
 ## Rendering
 
@@ -49,8 +56,8 @@ The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `
 | `render/cell.ts` | Rendering the unit cell and appending chunks to it. |
 | `render/frame.ts` | Zoom bounds, the cell's scale, and the per-frame drawing: pattern fill, trail and current positions. |
 | `render/scene.ts` | The imperative map: canvas, view, cell cache, pointer input. |
-| `draw.ts` | Reading the panel into a request, the computation the worker runs, and the drawing held on the UI thread. DOM-free. |
-| `draw.worker.ts`, `drawClient.ts` | The worker, and the client that posts requests to it and terminates a superseded one. |
+| `draw.ts` | Reading the panel into a request, the computation the worker runs, and the drawing held on the UI thread (appending, extension targets). DOM-free. |
+| `draw.worker.ts`, `drawClient.ts` | The worker, and the client that posts commands to it and terminates a superseded one. |
 | `rfc3339.ts` | Reading RFC 3339 date-times. DOM-free. |
 | `*.tsx`, `index.css` | The React panel, playback and the map canvas component; `main.tsx` mounts the app. |
 | `types/` | Type declarations for d3-geo-projection and for the satellite.js 5 copy used by the parity test. |

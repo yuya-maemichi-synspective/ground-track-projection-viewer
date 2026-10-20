@@ -3,9 +3,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 const SPEEDS = [1, 10, 60, 600];
 
 /**
- * Time slider, play/pause and speed for one drawn window. The current time lives in a ref and is written to the
- * slider and the clock text imperatively each frame; React state holds only whether it plays. The speed is
- * controlled by the parent. Remount (change the key) for a new window.
+ * Time slider, play/pause and speed for one drawing; the slider spans its computed range, `spanSec` from `t0ms`,
+ * which may grow. The current time lives in a ref and is written to the slider and the clock text imperatively
+ * each frame; React state holds only whether it plays. The speed is controlled by the parent. Remount (change the
+ * key) for a new drawing.
  */
 export function Playback({
   t0ms,
@@ -28,7 +29,8 @@ export function Playback({
   const setNow = useCallback(
     (sec: number) => {
       now.current = Math.max(0, Math.min(spanSec, sec));
-      slider.current!.value = String(Math.round((1000 * now.current) / spanSec));
+      // A window of one step has no span until its range is extended.
+      slider.current!.value = String(spanSec ? Math.round((1000 * now.current) / spanSec) : 0);
       // Always three subsecond digits, so the text keeps its width while the clock runs.
       clock.current!.textContent = new Date(t0ms + now.current * 1000).toISOString();
       onTime(t0ms + now.current * 1000);
@@ -36,7 +38,8 @@ export function Playback({
     [t0ms, spanSec, onTime],
   );
 
-  useEffect(() => setNow(0), [setNow]);
+  // Starts at the window start, and keeps the time when the computed range grows: the slider then spans more.
+  useEffect(() => setNow(now.current), [setNow]);
 
   useEffect(() => {
     if (!playing) return;

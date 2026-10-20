@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { INPUT_RANGES, type DrawForm } from "./draw";
 import type { DrawnTrack } from "./render/cell";
-import { hasPoints, trackStats } from "./track/build";
+import { trackStats } from "./track/build";
 
 /**
  * The control panel: TLE and window inputs, status, the playback slot and the per-satellite table. It can be
@@ -81,8 +81,7 @@ export function Panel({
             </tr>
           </thead>
           <tbody>
-            {/* A satellite with nothing drawn yet would show NaN; one that never propagates is named in the status. */}
-            {tracks.filter(hasPoints).map((t, i) => {
+            {tracks.map((t, i) => {
               const stats = trackStats(t);
               return (
                 <tr key={i}>

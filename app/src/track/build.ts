@@ -48,7 +48,7 @@ export const trackHead = (name: string, rec: SatRec): TrackHead => ({ name, rec,
  */
 export function chunkRanges(w: Window): [number, number][] {
   const last = Math.floor((w.hours * 3600) / w.dt) - 1;
-  const steps = Math.max(1, Math.round(CHUNK_SEC / w.dt));
+  const steps = chunkSteps(w.dt);
   const ranges: [number, number][] = [];
   for (let from = 0; from <= last; from += steps) {
     const to = Math.min(from + steps, last);
@@ -57,6 +57,21 @@ export function chunkRanges(w: Window): [number, number][] {
   }
   return ranges;
 }
+
+/**
+ * The step ranges of the chunks that continue a computed range ending at step `from` until it reaches `untilMs`
+ * (Unix ms): each spans CHUNK_SEC rounded to whole steps, the first starts at `from`, and consecutive ranges
+ * share their boundary step. None when the range already reaches `untilMs`.
+ */
+export function extensionRanges(w: Window, from: number, untilMs: number): [number, number][] {
+  const steps = chunkSteps(w.dt);
+  const ranges: [number, number][] = [];
+  for (let a = from; w.t0ms + a * w.dt * 1000 < untilMs; a += steps) ranges.push([a, a + steps]);
+  return ranges;
+}
+
+/** Steps per chunk: CHUNK_SEC rounded to whole steps of dt seconds, at least one. */
+const chunkSteps = (dt: number): number => Math.max(1, Math.round(CHUNK_SEC / dt));
 
 /** Propagates one satellite over steps `from` to `to` of the window and assembles its part of that chunk. */
 export function buildChunk(rec: SatRec, w: Window, [from, to]: [number, number]): TrackChunk {
@@ -121,6 +136,17 @@ if (import.meta.vitest) {
         [[0, 0]],
         [],
       ]);
+    });
+  });
+
+  describe("extensionRanges", () => {
+    it("continues from the computed end in chunks until the given time is reached", () => {
+      expect(extensionRanges({ ...w, dt: 10 }, 359, w.t0ms + 3600_000 + 1)).toEqual([[359, 539]]);
+      expect(extensionRanges({ ...w, dt: 10 }, 359, w.t0ms + 5400_000 + 1)).toEqual([[359, 539], [539, 719]]);
+    });
+
+    it("adds nothing once the computed end reaches the time", () => {
+      expect(extensionRanges({ ...w, dt: 10 }, 359, w.t0ms + 3590_000)).toEqual([]);
     });
   });
 

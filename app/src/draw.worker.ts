@@ -1,7 +1,12 @@
-import { computeDrawing, type DrawRequest } from "./draw";
+import { createComputation, type Computation, type DrawCommand } from "./draw";
 
-// One request in, its messages out as each is computed; a superseded request is ended by terminating this worker,
-// not by a message.
-self.onmessage = (e: MessageEvent<DrawRequest>) => {
-  for (const m of computeDrawing(e.data)) self.postMessage(m);
+// One request to draw, then requests to extend its range; every message is posted as soon as it is computed. A
+// superseded request is ended by terminating this worker, not by a message.
+let computation: Computation | null = null;
+self.onmessage = (e: MessageEvent<DrawCommand>) => {
+  const cmd = e.data;
+  if (cmd.kind === "draw") {
+    computation = createComputation(cmd.request);
+    for (const m of computation.window()) self.postMessage(m);
+  } else if (computation) for (const m of computation.ensure(cmd.untilMs)) self.postMessage(m);
 };

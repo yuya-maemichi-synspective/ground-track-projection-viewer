@@ -13,10 +13,6 @@ The target is a viewer whose tracks grow over time without blocking interaction,
 
 ## Architecture
 
-### Incremental propagation
-
-- Time is divided into chunks of 30 minutes, rounded to a whole number of steps (round(1800 / dt), at least one), counted from the start time. The worker produces chunks in order from the start time and continues past the initial window automatically, whenever the UI asks for the range up to a time.
-
 ### Rendering
 
 - Zoom, a theme change and a dropped chunk rebuild the cell from the chunks held.
@@ -49,7 +45,6 @@ Out:
 
 - The app is a Vite build in TypeScript, which bundles the worker; GitHub Pages serves the build output.
 - Chunks come in three increments, each working on its own: (1) the worker posts the initial window as chunks and the map and the speed table grow as they arrive; (2) automatic extension and the right end of the slider following the computed range; (3) retention, the left end of the slider following it, and the cell rebuilt on a drop.
-- Extension is automatic only, with no panel control; the window field sets the initial range. The UI asks the worker with `ensure(untilMs)`, which is idempotent, so the UI decides how far ahead to compute and the worker remembers only where its computed range ends. The range is kept one period of the slowest satellite plus one chunk ahead of the clock, so the faint track one revolution ahead is drawn even with the slider at its right end.
 - Chunks more than 48 h behind the clock, the panel's longest window, are dropped. The slider spans the chunks held: extension widens it to the right, a drop narrows it from the left, and dropped time cannot be returned to. A start square disappears with its chunk.
 - A drop rebuilds the cell's tracks from the chunks held, as a zoom does, so the faint tracks match the slider's range; appending cannot erase.
 - The speed table covers the chunks held.
