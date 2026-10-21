@@ -17,5 +17,6 @@ Unit tests sit at the bottom of the source files in `if (import.meta.vitest)` bl
 
 Documentation:
 
-- [docs/architecture.md](docs/architecture.md): the design as built and the source layout.
+- [docs/architecture.md](docs/architecture.md): threads, messages, chunks, rendering, the React boundary and the source layout.
 - [docs/measurements.md](docs/measurements.md): dated measurements the design rests on.
+- [docs/backlog.md](docs/backlog.md): deferred work and known limits.

@@ -82,7 +82,7 @@ export function renderCell(
     scale,
     dpr,
     theme,
-    tracks.map((tr) => ({ color: tr.color, chunks: tr.chunks, withStart: true })),
+    tracks.map((tr) => ({ color: tr.color, chunks: tr.chunks, withStart: !tr.trimmed })),
   );
 }
 
@@ -138,7 +138,7 @@ export function cellAdditions(prev: readonly DrawnTrack[], next: readonly DrawnT
     const k = p.chunks.length;
     if (p.rec !== n.rec || p.color !== n.color || n.chunks.length < k || (k && n.chunks[k - 1] !== p.chunks[k - 1]))
       return null;
-    added.push({ color: n.color, chunks: n.chunks.slice(k), withStart: !trackStart(p) });
+    added.push({ color: n.color, chunks: n.chunks.slice(k), withStart: !n.trimmed && !trackStart(p) });
   }
   return added;
 }
@@ -175,7 +175,14 @@ if (import.meta.vitest) {
     speeds: { n: 0, mean: 0, m2: 0, min: Infinity, max: -Infinity },
   });
   const rec = {} as DrawnTrack["rec"];
-  const track = (...chunks: TrackChunk[]): DrawnTrack => ({ name: "x", rec, inclination: 0, color: "red", chunks });
+  const track = (...chunks: TrackChunk[]): DrawnTrack => ({
+    name: "x",
+    rec,
+    inclination: 0,
+    color: "red",
+    chunks,
+    trimmed: false,
+  });
   const [c0, c1, c2] = [chunk(0), chunk(1), chunk(2)];
 
   describe("cellAdditions", () => {
@@ -187,6 +194,11 @@ if (import.meta.vitest) {
 
     it("does not add a start square again", () => {
       expect(cellAdditions([track(c0, c1)], [track(c0, c1, c2)])![0].withStart).toBe(false);
+    });
+
+    it("adds no start square to a track whose start has been dropped", () => {
+      const trimmed = (...chunks: TrackChunk[]) => ({ ...track(...chunks), trimmed: true });
+      expect(cellAdditions([trimmed(c0)], [trimmed(c0, c1)])![0].withStart).toBe(false);
     });
 
     it("renders again when the tracks are not an extension", () => {

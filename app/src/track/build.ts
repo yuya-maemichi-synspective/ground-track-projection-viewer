@@ -33,8 +33,12 @@ export type TrackChunk = {
 /** What a satellite's track is drawn for, known before any chunk is computed. */
 export type TrackHead = { name: string; rec: SatRec; inclination: number };
 
-/** One satellite's track: its head and the chunks computed so far, in time order. */
-export type Track = TrackHead & { chunks: TrackChunk[] };
+/** One satellite's track: its head and the chunks held, in time order. */
+export type Track = TrackHead & {
+  chunks: TrackChunk[];
+  /** Whether chunks from the window start have been dropped; the track's start is then no longer drawn. */
+  trimmed: boolean;
+};
 
 /** The nominal chunk length in seconds; a chunk is this rounded to a whole number of steps. */
 export const CHUNK_SEC = 1800;
@@ -98,8 +102,12 @@ export function buildChunk(rec: SatRec, w: Window, [from, to]: [number, number])
   };
 }
 
-/** Position at the track's first sample that propagated and projected, or null if none has yet. */
-export const trackStart = (tr: Track): Point | null => tr.chunks.find((c) => c.first)?.first ?? null;
+/**
+ * Position at the track's first sample that propagated and projected, or null if none has yet or the chunk that
+ * held it has been dropped.
+ */
+export const trackStart = (tr: Track): Point | null =>
+  tr.trimmed ? null : (tr.chunks.find((c) => c.first)?.first ?? null);
 
 /** Whether any sample of the track propagated and projected, so there is something to draw. */
 export const hasPoints = (tr: Track): boolean => tr.chunks.some((c) => c.first);
@@ -118,6 +126,7 @@ if (import.meta.vitest) {
   const build = (rec: SatRec, win = w): Track => ({
     ...trackHead("x", rec),
     chunks: chunkRanges(win).map((r) => buildChunk(rec, win, r)),
+    trimmed: false,
   });
   // The whole window as one chunk, as it was computed before chunks.
   const whole = (rec: SatRec, win = w) => buildChunk(rec, win, [0, Math.floor((win.hours * 3600) / win.dt) - 1]);

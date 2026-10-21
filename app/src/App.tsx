@@ -3,6 +3,7 @@ import {
   aheadMs,
   appendChunk,
   extensionTarget,
+  retain,
   INITIAL_FORM,
   readForm,
   startDrawing,
@@ -35,9 +36,10 @@ export default function App() {
   // reach; null until a computation's first chunk arrives.
   const extension = useRef<{ id: number; aheadMs: number; askedMs: number } | null>(null);
   // Called with the id of the drawing whose clock it is, so the clock of a drawing being replaced, which may run
-  // a frame more before its Playback unmounts, asks the new computation for nothing.
+  // a frame more before its Playback unmounts, asks the new computation for nothing and drops nothing from it.
   const showTime = useCallback((id: number, ms: number) => {
     map.current?.showTime(ms);
+    setDrawn((prev) => (prev?.id === id ? retain(prev, ms) : prev));
     const x = extension.current;
     const target = x?.id === id ? extensionTarget(ms, x.aheadMs, x.askedMs) : null;
     if (x && target !== null) {
@@ -47,31 +49,32 @@ export default function App() {
   }, []);
 
   // A computation keeps the previous tracks on the map until its first chunk arrives, and the drawing grows by a
-  // chunk at a time from then on; a newer request supersedes a running one, whose parts then stop arriving.
+  // chunk at a time from then on; a newer request supersedes a running one, whose parts then stop arriving. Each
+  // chunk is appended to the drawing as held, which drops may have trimmed since the last one.
   const compute = useCallback((request: DrawRequest) => {
     const c = client.current;
     if (!c) return;
     const id = ++lastId.current;
     extension.current = null;
     startTransition(async () => {
-      let building: Drawing | null = null;
+      let start: Drawing | null = null;
       let ahead = 0;
-      // Not a transition: one started while this async action is pending would be committed with the action, at
-      // its end, so no chunk would show before the last.
-      const show = (d: Drawing) => setDrawn({ ...d, id });
       try {
         const end = await c.draw(request, (part) => {
           if (part.kind === "start") {
-            building = startDrawing(part);
+            start = startDrawing(part);
             ahead = aheadMs(part.heads);
             return;
           }
-          if (!building!.tracks[0]?.chunks.length) extension.current = { id, aheadMs: ahead, askedMs: 0 };
-          show((building = appendChunk(building!, part)));
+          const opened = start!;
+          if (extension.current?.id !== id) extension.current = { id, aheadMs: ahead, askedMs: 0 };
+          // Not a transition: one started while this async action is pending would be committed with the action,
+          // at its end, so no chunk would show before the last.
+          setDrawn((prev) => ({ ...appendChunk(prev?.id === id ? prev : opened, part), id }));
         });
         if (!end) return;
         // A window with no step shows no chunk, so its drawing replaces the previous tracks only here.
-        const empty = building!;
+        const empty = start!;
         startTransition(() => {
           setStatus(end.status);
           setDrawn((prev) => (prev?.id === id ? prev : { ...empty, id }));
@@ -111,6 +114,8 @@ export default function App() {
 
   // Only the satellites with something drawn; one that never propagates is named in the status instead.
   const shown = useMemo(() => drawn?.tracks.filter(hasPoints) ?? [], [drawn]);
+  // A trimmed track has had points, so the clock keeps running even after drops leave nothing to draw.
+  const playable = drawn?.tracks.some((t) => t.trimmed || hasPoints(t)) ?? false;
   const drawnId = drawn?.id ?? 0;
   const onTime = useCallback((ms: number) => showTime(drawnId, ms), [showTime, drawnId]);
 
@@ -125,11 +130,11 @@ export default function App() {
         tracks={shown}
         playback={
           drawn &&
-          shown.length > 0 && (
+          playable && (
             <Playback
               key={drawn.id}
-              t0ms={drawn.t0ms}
-              spanSec={(drawn.untilMs - drawn.t0ms) / 1000}
+              fromMs={drawn.fromMs}
+              untilMs={drawn.untilMs}
               speed={speed}
               onSpeed={setSpeed}
               onTime={onTime}

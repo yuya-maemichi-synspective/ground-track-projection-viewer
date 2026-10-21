@@ -1,6 +1,6 @@
 # Architecture
 
-The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `../../handoff.md`), as a port of `../../viewer.html`. The design choices rest on the measurements in [measurements.md](measurements.md). This document describes the design as built; the work planned next is in `../../app-roadmap.md`.
+The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `../../handoff.md`). A worker computes the tracks in chunks of time and keeps computing ahead of the clock. The UI thread draws them onto a cached unit cell and animates the current positions. The design choices below rest on the measurements in [measurements.md](measurements.md); open work and known limits are in [backlog.md](backlog.md).
 
 ## Threads
 
@@ -9,7 +9,7 @@ The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `
 
 ## Requests and messages
 
-- The panel's inputs are read and validated on the UI thread (`readForm`). An input error is shown at once and starts no computation; the previous tracks stay. Only a validated request (TLE lines, start, window, step, mark interval), plain data that can be posted to a worker, reaches the computation.
+- The panel's inputs are read and validated on the UI thread (`readForm`). An input error is shown at once and starts no computation; the previous tracks stay. Only a validated request (TLE lines, start, window, step, mark interval) reaches the worker.
 - The tracks redraw 300 ms after input pauses; the initial form is drawn at once. Input that cannot be read at that point stops a computation whose window is still running, since its drawing would no longer match the panel; a drawing past its window keeps extending.
 - The start time is an RFC 3339 date-time with a required offset, so no text is read as local time.
 - The UI posts two commands (`DrawCommand`): `draw` opens a computation for a request, and `ensure(untilMs)` extends its computed range until it reaches a time. `ensure` is idempotent, so the UI decides how far ahead to compute and the worker remembers only where its range ends.
@@ -28,23 +28,24 @@ The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `
 ## The range held
 
 - **Extension:** the computed range is kept one period of the slowest satellite plus one chunk ahead of the clock (`aheadMs`, `extensionTarget`), so the faint track one revolution ahead is drawn even with the slider at its right end. Extension is automatic and follows the clock: the playback clock asks for it when it moves, so a paused clock asks for nothing, and playback stops at the end of the range held if the extension falls behind. The window field sets only the initial range.
-- The slider covers the range computed. The status line keeps describing the request as read (start, window, step).
+- **Retention:** chunks more than 48 h behind the clock, the panel's longest window, are dropped (`retain`). Drops come in batches: once the oldest chunk starts more than 54 h behind the clock, every chunk that ends more than 48 h behind it goes at once, so each drop rebuilds the unit cell once for many chunks. A start square goes with its chunk, and dropped time cannot be returned to.
+- The slider and the speed table cover the chunks held. The status line keeps describing the request as read (start, window, step).
 
 ## Rendering
 
-- **Unit cell:** the 2×2 block of tiles that fills the plane by translation. It is rendered offscreen with tile outlines, coastlines, the tracks faded and the start squares, each under the four tile transforms, and rendered again once per zoom, theme or set of tracks. Panning is one pattern fill of it.
+- **Unit cell:** the 2×2 block of tiles that fills the plane by translation. It is rendered offscreen with tile outlines, coastlines, the whole held range of tracks faded and the start squares, each under the four tile transforms, and rendered again from the chunks held once per zoom, theme, device-pixel ratio, drop or set of tracks. Panning is one pattern fill of it.
 - The cell is a whole number of device pixels, so the pattern repeats at exactly one cell and far copies stay aligned with what is drawn over them. Its side is capped (`MAX_CELL_SIDE`) to stay within canvas limits, so the cell is stretched at deep zoom. It is rendered for the current device-pixel ratio, which is watched directly because a move to another display need not fire `resize`.
 - The lowest zoom shows at most four unit cells along the longer viewport side (`MAX_CELLS_ACROSS`): further out the view only repeats the same cell smaller, while the copies drawn every frame grow with the square of the count.
 - **Appending:** an arriving chunk is drawn onto the cell, only its pieces, and nothing is redrawn. Overlapping faded lines blend by drawing order, so chunks are drawn one position at a time across the tracks, and the cell comes out the same however they were batched.
-- **Trail behind the clock:** a long window fills the map with passes too dense to follow, so the whole window is drawn faint in the cell, and the revolution up to the clock in each satellite's own period is drawn over it at full strength every frame, with its time marks. The trail is found by picking the chunks that overlap it and searching each (`spanOf`); nothing is carried between frames, so the search stays a pure function and is correct after a jump of the slider.
+- **Trail behind the clock:** a long window fills the map with passes too dense to follow, so the whole range is drawn faint in the cell, and the revolution up to the clock in each satellite's own period is drawn over it at full strength every frame, with its time marks. The trail is found by picking the chunks that overlap it and searching each (`spanOf`); nothing is carried between frames, so the search stays a pure function and is correct after a jump of the slider.
 - **Current positions:** one SGP4 evaluation per satellite per redraw, drawn on top.
 
 ## React boundary
 
 - React owns the panel: the TLE text, start time, window, step and mark interval, the per-satellite table, playback state and the slider.
 - The map lives in a `Scene` (`render/scene.ts`) outside React: the canvas, the view, the unit cell and pointer input. `MapCanvas` hands it the tracks and passes the time through an imperative handle.
-- A computation runs in a transition, so its "computing" state drives the status line. Chunk arrivals update the drawing with plain state updates: an update started inside the pending action would be committed with it, at its end, so no chunk would show before the last.
 - `Playback` keeps the current time in a ref and writes the slider, the clock text and the map's time imperatively each frame; React state holds only whether it plays. It remounts for each drawing.
+- A computation runs in a transition, so its "computing" state drives the status. Chunk arrivals update the drawing with plain state updates: an update started inside the pending action would be committed with it, at its end, so no chunk would show before the last.
 
 ## Source layout
 
@@ -56,7 +57,7 @@ The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `
 | `render/cell.ts` | Rendering the unit cell and appending chunks to it. |
 | `render/frame.ts` | Zoom bounds, the cell's scale, and the per-frame drawing: pattern fill, trail and current positions. |
 | `render/scene.ts` | The imperative map: canvas, view, cell cache, pointer input. |
-| `draw.ts` | Reading the panel into a request, the computation the worker runs, and the drawing held on the UI thread (appending, extension targets). DOM-free. |
+| `draw.ts` | Reading the panel into a request, the computation the worker runs, and the drawing held on the UI thread (appending, retention, extension targets). DOM-free. |
 | `draw.worker.ts`, `drawClient.ts` | The worker, and the client that posts commands to it and terminates a superseded one. |
 | `rfc3339.ts` | Reading RFC 3339 date-times. DOM-free. |
 | `*.tsx`, `index.css` | The React panel, playback and the map canvas component; `main.tsx` mounts the app. |

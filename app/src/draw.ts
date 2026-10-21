@@ -28,10 +28,10 @@ export type DrawRequest = { sats: Tle[]; t0ms: number; hours: number; dt: number
 export type ReadResult = { ok: true; request: DrawRequest } | { ok: false; status: string };
 
 /**
- * The tracks drawn for a request, every satellite of it included, with the chunks received so far: they cover the
- * computed range from `t0ms` to `untilMs` (Unix ms).
+ * The tracks drawn for a request, every satellite of it included, with the chunks held: they cover the range from
+ * `fromMs` to `untilMs` (Unix ms).
  */
-export type Drawing = { tracks: DrawnTrack[]; t0ms: number; untilMs: number };
+export type Drawing = { tracks: DrawnTrack[]; fromMs: number; untilMs: number };
 
 /** Opens a computation: one head per satellite of the request, with its color, before any chunk. */
 export type DrawStart = { kind: "start"; heads: (TrackHead & { color: string })[]; t0ms: number };
@@ -149,8 +149,8 @@ export function createComputation({ sats, t0ms, hours, dt, markInterval }: DrawR
 
 /** The drawing a computation opens, with no chunk yet. */
 export const startDrawing = ({ heads, t0ms }: DrawStart): Drawing => ({
-  tracks: heads.map((h) => ({ ...h, chunks: [] })),
-  t0ms,
+  tracks: heads.map((h) => ({ ...h, chunks: [], trimmed: false })),
+  fromMs: t0ms,
   untilMs: t0ms,
 });
 
@@ -160,6 +160,32 @@ export const appendChunk = (d: Drawing, { parts }: DrawChunk): Drawing => ({
   tracks: d.tracks.map((tr, i) => ({ ...tr, chunks: [...tr.chunks, parts[i]] })),
   untilMs: parts[0].to,
 });
+
+/** How long chunks are held behind the clock: the panel's longest window. */
+export const RETAIN_MS = 48 * 3600_000;
+
+/**
+ * How far past RETAIN_MS the oldest chunk may fall before chunks are dropped, so that the unit cell is rendered
+ * again once for many chunks rather than once for each.
+ */
+export const DROP_BATCH_MS = 6 * 3600_000;
+
+/**
+ * The drawing with the chunks the clock at `clockMs` has left behind dropped: once the oldest chunk starts more
+ * than RETAIN_MS + DROP_BATCH_MS behind the clock, every chunk that ends more than RETAIN_MS behind it goes, at
+ * once. A track is trimmed once a dropped chunk held its start. The given drawing itself when nothing is dropped;
+ * otherwise it is left as it was.
+ */
+export function retain<D extends Drawing>(d: D, clockMs: number): D {
+  if (d.fromMs >= clockMs - RETAIN_MS - DROP_BATCH_MS) return d;
+  const kept = (c: TrackChunk) => c.to >= clockMs - RETAIN_MS;
+  const tracks = d.tracks.map((tr) => ({
+    ...tr,
+    chunks: tr.chunks.filter(kept),
+    trimmed: tr.trimmed || tr.chunks.some((c) => c.first && !kept(c)),
+  }));
+  return { ...d, tracks, fromMs: tracks[0]?.chunks[0]?.from ?? d.untilMs };
+}
 
 /**
  * The time (Unix ms) to extend the computed range to when the clock is at `clockMs`, or null when the range
@@ -177,6 +203,7 @@ export const aheadMs = (tracks: readonly TrackHead[]): number =>
 if (import.meta.vitest) {
   const { describe, expect, it } = import.meta.vitest;
   const { hasPoints } = await import("./track/build");
+  const { NO_SPEEDS } = await import("./track/stats");
   const sample = (readForm(INITIAL_FORM) as { request: DrawRequest }).request;
   // Receives every message of the computation for the form, as the UI does.
   const draw = (form: DrawForm) => {
@@ -239,7 +266,7 @@ if (import.meta.vitest) {
     it("draws the sample", () => {
       const d = draw(INITIAL_FORM)!;
       expect(d.tracks.map((t) => t.color)).toEqual(TRACK_COLORS.slice(0, 3));
-      expect(d.untilMs - d.t0ms).toBe(10790_000);
+      expect(d.untilMs - d.fromMs).toBe(10790_000);
       expect(d.status).toMatch(/^3 tracks from 2025-11-21T00:00:00Z, 3 h at 10 s steps\./);
     });
 
@@ -287,6 +314,51 @@ if (import.meta.vitest) {
     });
   });
 
+  describe("retain", () => {
+    const H = 3600_000;
+    // Two tracks with a chunk every 30 minutes over `hours` hours from time 0.
+    const held = (hours: number): Drawing => {
+      const chunks = Array.from({ length: hours * 2 }, (_, i) => ({
+        from: (i * H) / 2,
+        to: ((i + 1) * H) / 2,
+        pieces: [],
+        marks: [],
+        first: [0, 0] as [number, number],
+        speeds: NO_SPEEDS,
+      }));
+      const track = (color: string) => ({ name: color, rec: {} as SatRec, inclination: 0, color, chunks, trimmed: false });
+      return { tracks: [track("red"), track("blue")], fromMs: 0, untilMs: hours * H };
+    };
+
+    it("keeps every chunk while the oldest starts no more than 54 h behind the clock", () => {
+      const d = held(56);
+      expect(retain(d, 54 * H)).toBe(d);
+    });
+
+    it("then drops every chunk that ends more than 48 h behind the clock, at once", () => {
+      const d = retain(held(56), 54 * H + 1);
+      expect(d.fromMs).toBe(6 * H);
+      for (const tr of d.tracks) {
+        expect(tr.chunks[0].from).toBe(6 * H);
+        expect(tr.chunks).toHaveLength(100);
+        expect(tr.trimmed).toBe(true);
+      }
+      expect(d.untilMs).toBe(56 * H);
+    });
+
+    it("keeps the start of a track whose start is in a chunk still held", () => {
+      const d = held(56);
+      const late = { ...d.tracks[1], chunks: d.tracks[1].chunks.map((c, i) => (i < 20 ? { ...c, first: null } : c)) };
+      expect(retain({ ...d, tracks: [d.tracks[0], late] }, 55 * H).tracks.map((t) => t.trimmed)).toEqual([true, false]);
+    });
+
+    it("leaves the drawing it drops from as it was", () => {
+      const d = held(56);
+      retain(d, 55 * H);
+      expect([d.fromMs, d.tracks[0].chunks.length, d.tracks[0].trimmed]).toEqual([0, 112, false]);
+    });
+  });
+
   describe("appendChunk", () => {
     it("leaves the drawing it extends as it was", () => {
       const [start, chunk] = createComputation(sample).window();
@@ -294,7 +366,7 @@ if (import.meta.vitest) {
       const after = appendChunk(before, chunk as DrawChunk);
       expect(before.tracks.map((t) => t.chunks.length)).toEqual([0, 0, 0]);
       expect(after.tracks.map((t) => t.chunks.length)).toEqual([1, 1, 1]);
-      expect(after.untilMs - after.t0ms).toBe(1800_000);
+      expect(after.untilMs - after.fromMs).toBe(1800_000);
     });
   });
 }

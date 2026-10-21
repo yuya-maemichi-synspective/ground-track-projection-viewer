@@ -84,6 +84,7 @@ Decision (2026-10-16): **Peirce quincuncial.** The priority set at the start —
 - Further classes, if any: oblique Peirce (orientation of the four branch points), non-conformal compromise projections, Eisenlohr (conformal, no singular point, lowest scale range among such maps; expected to behave like August).
 - Central meridian default (presentation choice only; metrics are insensitive over ≥ 24 h).
 - GUI tiling design.
+- Horizontal scrolling for the Kavrayskiy VII viewer: an east–west repeating view (pattern `repeat-x`, tracks continuing into the adjacent copy) is implemented in its rendering path but switched off, because following a track across copies reads as a leap. If it returns, the candidates are a wrap that keeps one copy visible and re-centers when the user drags past half a map width, or a continuous repeat with a stronger visual boundary between copies.
 
 ## Working conventions for the implementing agent
 

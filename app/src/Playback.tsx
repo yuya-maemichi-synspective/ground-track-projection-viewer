@@ -3,42 +3,44 @@ import { useCallback, useEffect, useRef, useState } from "react";
 const SPEEDS = [1, 10, 60, 600];
 
 /**
- * Time slider, play/pause and speed for one drawing; the slider spans its computed range, `spanSec` from `t0ms`,
- * which may grow. The current time lives in a ref and is written to the slider and the clock text imperatively
- * each frame; React state holds only whether it plays. The speed is controlled by the parent. Remount (change the
- * key) for a new drawing.
+ * Time slider, play/pause and speed for one drawing; the slider spans its held range, from `fromMs` to `untilMs`
+ * (Unix ms), whose ends may move right. The current time lives in a ref and is written to the slider and the clock
+ * text imperatively each frame; React state holds only whether it plays. The speed is controlled by the parent.
+ * Remount (change the key) for a new drawing.
  */
 export function Playback({
-  t0ms,
-  spanSec,
+  fromMs,
+  untilMs,
   speed,
   onSpeed,
   onTime,
 }: {
-  t0ms: number;
-  spanSec: number;
+  fromMs: number;
+  untilMs: number;
   speed: number;
   onSpeed: (speed: number) => void;
   onTime: (ms: number) => void;
 }) {
   const [playing, setPlaying] = useState(false);
-  const now = useRef(0);
+  // The current time (Unix ms); it starts at the range start of the drawing this is mounted for.
+  const now = useRef(fromMs);
   const slider = useRef<HTMLInputElement>(null);
   const clock = useRef<HTMLSpanElement>(null);
+  const span = untilMs - fromMs;
 
   const setNow = useCallback(
-    (sec: number) => {
-      now.current = Math.max(0, Math.min(spanSec, sec));
+    (ms: number) => {
+      now.current = Math.max(fromMs, Math.min(untilMs, ms));
       // A window of one step has no span until its range is extended.
-      slider.current!.value = String(spanSec ? Math.round((1000 * now.current) / spanSec) : 0);
+      slider.current!.value = String(span ? Math.round((1000 * (now.current - fromMs)) / span) : 0);
       // Always three subsecond digits, so the text keeps its width while the clock runs.
-      clock.current!.textContent = new Date(t0ms + now.current * 1000).toISOString();
-      onTime(t0ms + now.current * 1000);
+      clock.current!.textContent = new Date(now.current).toISOString();
+      onTime(now.current);
     },
-    [t0ms, spanSec, onTime],
+    [fromMs, untilMs, span, onTime],
   );
 
-  // Starts at the window start, and keeps the time when the computed range grows: the slider then spans more.
+  // Keeps the time when the held range moves: the slider then spans another range.
   useEffect(() => setNow(now.current), [setNow]);
 
   useEffect(() => {
@@ -46,17 +48,17 @@ export function Playback({
     let last = 0;
     let id = 0;
     const frame = (ts: number) => {
-      setNow(now.current + (last ? (ts - last) / 1000 : 0) * speed);
+      setNow(now.current + (last ? ts - last : 0) * speed);
       last = ts;
-      if (now.current >= spanSec) setPlaying(false);
+      if (now.current >= untilMs) setPlaying(false);
       else id = requestAnimationFrame(frame);
     };
     id = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(id);
-  }, [playing, speed, spanSec, setNow]);
+  }, [playing, speed, untilMs, setNow]);
 
   const togglePlay = () => {
-    if (!playing && now.current >= spanSec) now.current = 0;
+    if (!playing && now.current >= untilMs) now.current = fromMs;
     setPlaying(!playing);
   };
 
@@ -73,7 +75,7 @@ export function Playback({
         aria-label="Time"
         onInput={(e) => {
           setPlaying(false);
-          setNow((spanSec * Number(e.currentTarget.value)) / 1000);
+          setNow(fromMs + (span * Number(e.currentTarget.value)) / 1000);
         }}
       />
       <div className="row pb">
