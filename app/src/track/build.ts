@@ -6,8 +6,8 @@ import { parseTle, SAMPLE_TLE } from "../orbit/tle";
 import { timeMarks } from "./marks";
 import { mergeMoments, NO_SPEEDS, speedMoments, speedStats, type SpeedMoments, type SpeedStats } from "./stats";
 
-/** Propagation window: start (Unix ms), length (hours), step (seconds) and mark interval (seconds). */
-export type Window = { t0ms: number; hours: number; dt: number; markInterval: number };
+/** The grid chunks are cut on: start (Unix ms), step (seconds) and mark interval (seconds). */
+export type Window = { t0ms: number; dt: number; markInterval: number };
 
 /** A run of a track inside the base square, with the time (Unix ms) of each of its points. */
 export type Piece = { points: Point[]; t: number[] };
@@ -47,27 +47,12 @@ export const CHUNK_SEC = 1800;
 export const trackHead = (name: string, rec: SatRec): TrackHead => ({ name, rec, inclination: inclinationDeg(rec) });
 
 /**
- * The step ranges [from, to] of the window's chunks, in order. The window holds steps 0 to ⌊hours · 3600 / dt⌋ − 1;
- * a range spans CHUNK_SEC rounded to whole steps (at least one), and consecutive ranges share their boundary step.
+ * The step ranges [from, to] of the chunks that continue a computed range ending at step `from` until it reaches
+ * `untilMs` (Unix ms): each spans CHUNK_SEC rounded to whole steps (at least one), and consecutive ranges share
+ * their boundary step. Starting from step 0, the chunks lie on one grid from the start time, so the last one ends at
+ * the first boundary at or past `untilMs`. None when the range already reaches `untilMs`.
  */
-export function chunkRanges(w: Window): [number, number][] {
-  const last = Math.floor((w.hours * 3600) / w.dt) - 1;
-  const steps = chunkSteps(w.dt);
-  const ranges: [number, number][] = [];
-  for (let from = 0; from <= last; from += steps) {
-    const to = Math.min(from + steps, last);
-    ranges.push([from, to]);
-    if (to === last) break;
-  }
-  return ranges;
-}
-
-/**
- * The step ranges of the chunks that continue a computed range ending at step `from` until it reaches `untilMs`
- * (Unix ms): each spans CHUNK_SEC rounded to whole steps, the first starts at `from`, and consecutive ranges
- * share their boundary step. None when the range already reaches `untilMs`.
- */
-export function extensionRanges(w: Window, from: number, untilMs: number): [number, number][] {
+export function chunkRanges(w: Window, from: number, untilMs: number): [number, number][] {
   const steps = chunkSteps(w.dt);
   const ranges: [number, number][] = [];
   for (let a = from; w.t0ms + a * w.dt * 1000 < untilMs; a += steps) ranges.push([a, a + steps]);
@@ -122,40 +107,38 @@ export const newestEpochMs = (recs: readonly SatRec[]): number => Math.max(...re
 if (import.meta.vitest) {
   const { describe, expect, it } = import.meta.vitest;
   const recs = parseTle(SAMPLE_TLE).map((t) => toSatRec(t) as SatRec);
-  const w: Window = { t0ms: newestEpochMs(recs), hours: 3, dt: 10, markInterval: 600 };
+  const w: Window = { t0ms: newestEpochMs(recs), dt: 10, markInterval: 600 };
+  // A 3 h window, cut as the computation cuts it.
+  const ranges = (win: Window) => chunkRanges(win, 0, win.t0ms + 3 * 3600_000);
   const build = (rec: SatRec, win = w): Track => ({
     ...trackHead("x", rec),
-    chunks: chunkRanges(win).map((r) => buildChunk(rec, win, r)),
+    chunks: ranges(win).map((r) => buildChunk(rec, win, r)),
     trimmed: false,
   });
-  // The whole window as one chunk, as it was computed before chunks.
-  const whole = (rec: SatRec, win = w) => buildChunk(rec, win, [0, Math.floor((win.hours * 3600) / win.dt) - 1]);
+  // The same steps as one chunk, as they were computed before chunks.
+  const whole = (rec: SatRec, win = w) => buildChunk(rec, win, [0, ranges(win).at(-1)![1]]);
 
   describe("chunkRanges", () => {
-    it("cuts 30 minutes of steps, sharing each boundary step", () => {
-      expect(chunkRanges({ ...w, hours: 1, dt: 10 })).toEqual([[0, 180], [180, 359]]);
+    it("cuts 30 minutes of steps until the time is reached, sharing each boundary step", () => {
+      expect(chunkRanges({ ...w, dt: 10 }, 0, w.t0ms + 3600_000)).toEqual([[0, 180], [180, 360]]);
     });
 
-    it("rounds a chunk to whole steps when the step does not divide 30 minutes", () => {
-      expect(chunkRanges({ ...w, hours: 1, dt: 7 })).toEqual([[0, 257], [257, 513]]);
+    it("ends at the first boundary at or past the time when the step does not divide 30 minutes", () => {
+      // Chunks of 257 steps of 7 s are 1799 s long, so two of them stop 2 s short of the hour.
+      expect(chunkRanges({ ...w, dt: 7 }, 0, w.t0ms + 3600_000)).toEqual([[0, 257], [257, 514], [514, 771]]);
     });
 
-    it("keeps a window of a single step as one chunk, and none of no step", () => {
-      expect([chunkRanges({ ...w, hours: 1, dt: 3600 }), chunkRanges({ ...w, hours: 0.5, dt: 3600 })]).toEqual([
-        [[0, 0]],
-        [],
-      ]);
-    });
-  });
-
-  describe("extensionRanges", () => {
-    it("continues from the computed end in chunks until the given time is reached", () => {
-      expect(extensionRanges({ ...w, dt: 10 }, 359, w.t0ms + 3600_000 + 1)).toEqual([[359, 539]]);
-      expect(extensionRanges({ ...w, dt: 10 }, 359, w.t0ms + 5400_000 + 1)).toEqual([[359, 539], [539, 719]]);
+    it("cuts a range of one step when the step is longer than half a chunk", () => {
+      expect(chunkRanges({ ...w, dt: 3600 }, 0, w.t0ms + 1800_000)).toEqual([[0, 1]]);
     });
 
-    it("adds nothing once the computed end reaches the time", () => {
-      expect(extensionRanges({ ...w, dt: 10 }, 359, w.t0ms + 3590_000)).toEqual([]);
+    it("continues from the given step on the same grid", () => {
+      expect(chunkRanges({ ...w, dt: 10 }, 360, w.t0ms + 3600_000 + 1)).toEqual([[360, 540]]);
+      expect(chunkRanges({ ...w, dt: 10 }, 360, w.t0ms + 5400_000 + 1)).toEqual([[360, 540], [540, 720]]);
+    });
+
+    it("adds nothing once the range reaches the time", () => {
+      expect(chunkRanges({ ...w, dt: 10 }, 360, w.t0ms + 3600_000)).toEqual([]);
     });
   });
 
@@ -182,7 +165,7 @@ if (import.meta.vitest) {
     it("times each chunk by its first and last step, the last being the next chunk's first", () => {
       const { chunks } = build(recs[0]);
       expect(chunks.map((c) => (c.from - w.t0ms) / 1000)).toEqual([0, 1800, 3600, 5400, 7200, 9000]);
-      expect(chunks.at(-1)!.to).toBe(w.t0ms + 10790_000);
+      expect(chunks.at(-1)!.to).toBe(w.t0ms + 10800_000);
     });
 
     it("places the same marks as the whole window, once each, at multiples of the interval", () => {

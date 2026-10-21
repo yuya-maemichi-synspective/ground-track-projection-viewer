@@ -7,7 +7,6 @@ import {
   buildChunk,
   CHUNK_SEC,
   chunkRanges,
-  extensionRanges,
   newestEpochMs,
   trackHead,
   type TrackChunk,
@@ -114,7 +113,7 @@ export function readForm(form: DrawForm): ReadResult {
  * satellite with no point that propagated and projected over the window is named in the status.
  */
 export function createComputation({ sats, t0ms, hours, dt, markInterval }: DrawRequest): Computation {
-  const w: Window = { t0ms, hours, dt, markInterval };
+  const w: Window = { t0ms, dt, markInterval };
   const recs = sats.map((sat) => toSatRec(sat) as SatRec);
   // The step where the computed range ends.
   let end = 0;
@@ -130,7 +129,8 @@ export function createComputation({ sats, t0ms, hours, dt, markInterval }: DrawR
       }));
       yield { kind: "start", heads, t0ms };
       const drawn = sats.map(() => false);
-      for (const range of chunkRanges(w)) {
+      // The window is [t0, t0 + hours], computed up to the first chunk boundary at or past its end.
+      for (const range of chunkRanges(w, 0, t0ms + hours * 3600_000)) {
         const c = chunk(range);
         c.parts.forEach((part, i) => (drawn[i] ||= part.first !== null));
         yield c;
@@ -142,7 +142,7 @@ export function createComputation({ sats, t0ms, hours, dt, markInterval }: DrawR
       yield { kind: "end", status };
     },
     *ensure(untilMs) {
-      for (const range of extensionRanges(w, end, untilMs)) yield chunk(range);
+      for (const range of chunkRanges(w, end, untilMs)) yield chunk(range);
     },
   };
 }
@@ -266,7 +266,7 @@ if (import.meta.vitest) {
     it("draws the sample", () => {
       const d = draw(INITIAL_FORM)!;
       expect(d.tracks.map((t) => t.color)).toEqual(TRACK_COLORS.slice(0, 3));
-      expect(d.untilMs - d.fromMs).toBe(10790_000);
+      expect(d.untilMs - d.fromMs).toBe(10800_000);
       expect(d.status).toMatch(/^3 tracks from 2025-11-21T00:00:00Z, 3 h at 10 s steps\./);
     });
 
@@ -278,6 +278,14 @@ if (import.meta.vitest) {
       const d = draw({ ...INITIAL_FORM, tle, start: "2025-12-21T00:00:00Z" })!;
       expect(d.tracks.filter(hasPoints)).toEqual([]);
       expect(d.status).toBe("SYN-DECAYED: propagation produced no points.");
+    });
+
+    it("computes a window of one step as one chunk", () => {
+      const chunks = [...createComputation({ ...sample, hours: 0.5, dt: 3600 }).window()].flatMap((m) =>
+        m.kind === "chunk" ? [m] : [],
+      );
+      expect(chunks).toHaveLength(1);
+      expect(chunks[0].parts[0].to - sample.t0ms).toBe(3600_000);
     });
   });
 

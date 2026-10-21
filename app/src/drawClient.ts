@@ -146,8 +146,8 @@ if (import.meta.vitest) {
       await p;
       client.ensure(request.t0ms + 4 * 3600_000);
       workers[0].answer();
-      // The window ends 10 790 s in, so reaching 4 h takes three more chunks.
-      expect(parts.filter((m) => m.kind === "chunk")).toHaveLength(9);
+      // The window ends 3 h in, so reaching 4 h takes two more chunks.
+      expect(parts.filter((m) => m.kind === "chunk")).toHaveLength(8);
     });
 
     it("delivers element sets that still propagate after the copy", async () => {

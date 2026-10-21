@@ -31,8 +31,7 @@ export function Playback({
   const setNow = useCallback(
     (ms: number) => {
       now.current = Math.max(fromMs, Math.min(untilMs, ms));
-      // A window of one step has no span until its range is extended.
-      slider.current!.value = String(span ? Math.round((1000 * (now.current - fromMs)) / span) : 0);
+      slider.current!.value = String(Math.round((1000 * (now.current - fromMs)) / span));
       // Always three subsecond digits, so the text keeps its width while the clock runs.
       clock.current!.textContent = new Date(now.current).toISOString();
       onTime(now.current);

@@ -73,12 +73,7 @@ export default function App() {
           setDrawn((prev) => ({ ...appendChunk(prev?.id === id ? prev : opened, part), id }));
         });
         if (!end) return;
-        // A window with no step shows no chunk, so its drawing replaces the previous tracks only here.
-        const empty = start!;
-        startTransition(() => {
-          setStatus(end.status);
-          setDrawn((prev) => (prev?.id === id ? prev : { ...empty, id }));
-        });
+        startTransition(() => setStatus(end.status));
       } catch (e) {
         startTransition(() => setStatus((e as Error).message));
       }

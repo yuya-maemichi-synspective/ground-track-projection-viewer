@@ -20,7 +20,8 @@ The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `
 
 ## Chunks
 
-- The window is cut into chunks of round(1800 / dt) steps, at least one (`chunkRanges`). Extensions continue with chunks of the same length. Consecutive chunks share their boundary step, so the last piece of a chunk and the first of the next meet without a gap, and no piece spans two chunks.
+- Time is cut on one grid from the start time t0: a chunk spans round(1800 / dt) steps, at least one (`chunkRanges`). Consecutive chunks share their boundary step, so the last piece of a chunk and the first of the next meet without a gap, and no piece spans two chunks.
+- The window is the closed interval [t0, t0 + hours], computed up to the first chunk boundary at or past its end; extensions continue on the same grid. A window that is not a whole number of chunks therefore overshoots by less than one chunk. Cutting the window's last chunk at its final step would keep the initial range equal to the input, but extension gives that up anyway, and it would need a second grid.
 - A chunk (`TrackChunk`) holds, per satellite, its pieces with the time of every point, its time marks, the position of its first sample that projects (where the track's start square goes) and a summary of its apparent speeds.
 - A time mark belongs to the chunk whose span holds it, start included and end excluded, so both samples around it are in that chunk.
 - Speed statistics are kept per chunk as count, mean, sum of squared deviations, min and max, and merged pairwise (Chan, Golub and LeVeque) over the chunks held. The speed table then needs no pass over the samples and keeps the precision that Σs² − n·mean² would lose.
