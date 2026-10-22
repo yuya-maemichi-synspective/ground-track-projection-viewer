@@ -20,5 +20,5 @@ GitHub Pages is the chosen host: it serves the output of the Vite build, which b
 
 ## Known limits
 
-- Rebuilding the cell pauses the UI thread for about 105 ms at 48 h × 1 s, on every zoom step and every batch of drops. Rebuilding it off the UI thread removes both; keeping the coastlines in a layer of their own saves little, since the tracks are most of the drawing.
+- Zooming without a pause restarts the rebuild of the cell at every step that changes its scale, so the old cell, stretched and blurred when zooming in, stays until zooming stops. On a page the browser throttles, a rebuild takes as many of the throttled frames.
 - The cell's side is capped, so at deep zoom it is stretched and lines blur and thicken.

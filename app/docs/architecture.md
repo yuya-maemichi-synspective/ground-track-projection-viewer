@@ -34,10 +34,11 @@ The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `
 
 ## Rendering
 
-- **Unit cell:** the 2×2 block of tiles that fills the plane by translation. It is rendered offscreen with tile outlines, coastlines, the whole held range of tracks faded and the start squares, each under the four tile transforms, and rendered again from the chunks held once per zoom, theme, device-pixel ratio, drop or set of tracks. Panning is one pattern fill of it.
+- **Unit cell:** the 2×2 block of tiles that fills the plane by translation. It is rendered offscreen with tile outlines, coastlines, the whole held range of tracks faded and the start squares, each under the four tile transforms. Panning is one pattern fill of it.
 - The cell is a whole number of device pixels, so the pattern repeats at exactly one cell and far copies stay aligned with what is drawn over them. Its side is capped (`MAX_CELL_SIDE`) to stay within canvas limits, so the cell is stretched at deep zoom. It is rendered for the current device-pixel ratio, which is watched directly because a move to another display need not fire `resize`.
 - The lowest zoom shows at most four unit cells along the longer viewport side (`MAX_CELLS_ACROSS`): further out the view only repeats the same cell smaller, while the copies drawn every frame grow with the square of the count.
 - **Appending:** an arriving chunk is drawn onto the cell, only its pieces, and nothing is redrawn. Overlapping faded lines blend by drawing order, so chunks are drawn one position at a time across the tracks, and the cell comes out the same however they were batched.
+- **Rebuilding:** a zoom, a theme change, a change of device-pixel ratio, a drop or a new set of tracks renders the cell again from the chunks held. The rebuild draws the background, tiles and coastlines onto a spare cell at once, then the chunk positions a few at a time, until a frame has spent 8 ms on them, while the old cell, stretched to the view, stands in until the new one is swapped in. A zoom rebuilds only when it changes the scale the cell is rendered at, so zooming at the cap on its size does not. A zoom, a drop or a new set of tracks during a rebuild starts it again; chunks that only extend the tracks are drawn by the rebuild as it goes. Rendering the cell in a worker with an OffscreenCanvas was not taken up, since the tracks and coastlines would have to reach that worker too. Showing the new cell as it grows was not taken up either, since the tracks would vanish and regrow on every zoom step.
 - **Trail behind the clock:** a long window fills the map with passes too dense to follow, so the whole range is drawn faint in the cell, and the revolution up to the clock in each satellite's own period is drawn over it at full strength every frame, with its time marks. The trail is found by picking the chunks that overlap it and searching each (`spanOf`); nothing is carried between frames, so the search stays a pure function and is correct after a jump of the slider.
 - **Current positions:** one SGP4 evaluation per satellite per redraw, drawn on top.
 
@@ -57,7 +58,7 @@ The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `
 | `track/` | Chunk assembly (`build.ts`), time marks, mergeable speed statistics, and the span of a track between two times. `build.bench.ts` times the worker's stages. DOM-free. |
 | `render/cell.ts` | Rendering the unit cell and appending chunks to it. |
 | `render/frame.ts` | Zoom bounds, the cell's scale, and the per-frame drawing: pattern fill, trail and current positions. |
-| `render/scene.ts` | The imperative map: canvas, view, cell cache, pointer input. |
+| `render/scene.ts` | The imperative map: canvas, view, cell cache and its rebuild over frames, pointer input. |
 | `draw.ts` | Reading the panel into a request, the computation the worker runs, and the drawing held on the UI thread (appending, retention, extension targets). DOM-free. |
 | `draw.worker.ts`, `drawClient.ts` | The worker, and the client that posts commands to it and terminates a superseded one. |
 | `rfc3339.ts` | Reading RFC 3339 date-times. DOM-free. |

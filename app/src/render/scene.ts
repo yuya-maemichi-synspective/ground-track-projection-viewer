@@ -2,7 +2,16 @@ import { COAST_PIECES } from "../geo/coast";
 import { peirce, type Point } from "../geo/peirce";
 import { periodMs, subpoint } from "../orbit/propagate";
 import { spanOf } from "../track/span";
-import { appendToCell, cellAdditions, readTheme, renderCell, type DrawnTrack, type Theme } from "./cell";
+import {
+  appendToCell,
+  cellAdditions,
+  positionsOf,
+  readTheme,
+  renderCell,
+  renderCellBase,
+  type DrawnTrack,
+  type Theme,
+} from "./cell";
 import { cellScale, clampPx, drawEmphasis, drawMap, drawPositions, initialPx, minPx, type View } from "./frame";
 
 /** The imperative map: owns the canvas, the view, the rendered unit cell and the pointer interaction. */
@@ -18,14 +27,20 @@ export type Scene = {
   dispose(): void;
 };
 
+/** Longest time (ms) a frame spends rebuilding the unit cell, so the rebuild never holds the UI thread long. */
+const REBUILD_SLICE_MS = 8;
+
 /**
- * Attaches the map to a full-window canvas. The unit cell is rendered once per zoom, theme or new set of tracks,
- * and grows as the tracks gain chunks; panning is a single pattern fill; the trail behind the clock is drawn over
- * it every frame, and current positions take one SGP4 evaluation per satellite per frame.
+ * Attaches the map to a full-window canvas. The unit cell is rendered again once per zoom, theme, device-pixel
+ * ratio or new set of tracks, and grows as the tracks gain chunks; panning is a single pattern fill; the trail
+ * behind the clock is drawn over it every frame, and current positions take one SGP4 evaluation per satellite per
+ * frame. A rebuild runs on a spare cell a few chunk positions per frame, while the old cell, stretched to the view,
+ * stands in until the new one is done.
  */
 export function createScene(canvas: HTMLCanvasElement): Scene {
   const ctx = canvas.getContext("2d")!;
-  const cell = document.createElement("canvas");
+  let cell = document.createElement("canvas");
+  let spare = document.createElement("canvas");
   const view: View = { x: 0, y: 0, px: 0 };
   let tracks: readonly DrawnTrack[] = [];
   let timeMs: number | null = null;
@@ -35,17 +50,62 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
   // from another ratio repeats at the wrong spacing, not only at the wrong sharpness.
   let patternDpr = 0;
   let theme: Theme = readTheme();
+  // The rebuild in progress on the spare cell: its scale, ratio and theme, and the chunk positions drawn so far.
+  let rebuilding: { scale: number; dpr: number; theme: Theme; drawn: number } | null = null;
+  let rebuildRaf = 0;
   const dpr = () => window.devicePixelRatio || 1;
   const floor = () => minPx(Math.max(innerWidth, innerHeight));
 
+  // Starts rendering the cell again for the current view, tracks and theme, abandoning a rebuild in progress.
+  // Without a cell to stand in, draw() renders it at once instead.
+  const rebuild = () => {
+    cancelAnimationFrame(rebuildRaf);
+    rebuildRaf = 0;
+    rebuilding = null;
+    if (!pattern) return;
+    const r = { dpr: dpr(), theme: readTheme(), drawn: 0, scale: 0 };
+    r.scale = cellScale(view.px * r.dpr);
+    renderCellBase(spare, r.scale, r.dpr, r.theme, COAST_PIECES);
+    rebuilding = r;
+    rebuildRaf = requestAnimationFrame(continueRebuild);
+  };
+  // Rebuilds the cell after a zoom, unless the zoom leaves the cell's scale as it is (at the cap on its size, or
+  // with the zoom clamped), so a long zoom gesture there does not keep restarting it.
+  const rescale = () => {
+    if (cellScale(view.px * dpr()) !== (rebuilding?.scale ?? patternScale)) rebuild();
+  };
+  // Draws chunk positions onto the spare cell for up to a slice of a frame, and swaps it in once it holds them all.
+  const continueRebuild = () => {
+    rebuildRaf = 0;
+    const r = rebuilding;
+    if (!r) return;
+    const start = performance.now();
+    const positions = Math.max(0, ...tracks.map((tr) => tr.chunks.length));
+    while (r.drawn < positions && performance.now() - start < REBUILD_SLICE_MS) {
+      appendToCell(spare, r.scale, r.dpr, r.theme, positionsOf(tracks, r.drawn, r.drawn + 1));
+      r.drawn++;
+    }
+    if (r.drawn < positions) {
+      rebuildRaf = requestAnimationFrame(continueRebuild);
+      return;
+    }
+    [cell, spare] = [spare, cell];
+    ({ scale: patternScale, dpr: patternDpr, theme } = r);
+    pattern = ctx.createPattern(cell, "repeat")!;
+    // The old cell is drawn again from scratch by the next rebuild, so its pixels need not be kept until then.
+    spare.width = spare.height = 0;
+    rebuilding = null;
+    draw();
+  };
+
   const draw = () => {
-    if (!pattern || patternDpr !== dpr()) {
+    if (!pattern) {
       theme = readTheme();
       patternDpr = dpr();
       patternScale = cellScale(view.px * patternDpr);
       renderCell(cell, patternScale, patternDpr, theme, COAST_PIECES, tracks);
       pattern = ctx.createPattern(cell, "repeat")!;
-    }
+    } else if ((rebuilding?.dpr ?? patternDpr) !== dpr()) rebuild();
     drawMap(ctx, pattern, patternScale, view, dpr(), theme);
     if (timeMs === null) return;
     const t = timeMs;
@@ -77,9 +137,8 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
     canvas.style.width = `${innerWidth}px`;
     canvas.style.height = `${innerHeight}px`;
     // A larger window raises the zoom floor, so the zoom is clamped again.
-    const px = clampPx(view.px || initialPx(Math.min(innerWidth, innerHeight)), floor());
-    if (px !== view.px) pattern = null;
-    view.px = px;
+    view.px = clampPx(view.px || initialPx(Math.min(innerWidth, innerHeight)), floor());
+    rescale();
     draw();
   };
 
@@ -102,7 +161,7 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
     view.px = clampPx(view.px * Math.exp(-e.deltaY * 0.0015), floor());
-    pattern = null;
+    rescale();
     draw();
   };
   // Moving the window to a display of another ratio need not fire resize, so the ratio is watched directly; the
@@ -119,7 +178,7 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
   };
   const scheme = matchMedia("(prefers-color-scheme: dark)");
   const onScheme = () => {
-    pattern = null;
+    rebuild();
     draw();
   };
 
@@ -138,13 +197,19 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
 
   return {
     setTracks(next) {
-      const added = pattern && patternDpr === dpr() ? cellAdditions(tracks, next) : null;
+      const added = cellAdditions(tracks, next);
+      // A rebuild in progress reads the tracks as it goes, so it draws the new chunks itself unless a track gains
+      // some at positions it has passed; the cell standing in is left as it is.
+      const passed = (r: { drawn: number }) =>
+        added?.some((a, i) => a.chunks.length && tracks[i].chunks.length < r.drawn) ?? true;
       tracks = next;
-      if (added) {
+      if (rebuilding) {
+        if (passed(rebuilding)) rebuild();
+      } else if (added && pattern && patternDpr === dpr()) {
         appendToCell(cell, patternScale, patternDpr, theme, added);
         // A pattern holds a copy of the cell as it was, so it is made again.
         pattern = ctx.createPattern(cell, "repeat")!;
-      } else pattern = null;
+      } else rebuild();
       draw();
     },
     setTime(ms) {
@@ -153,6 +218,7 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
     },
     dispose() {
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(rebuildRaf);
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", onPointerEnd);

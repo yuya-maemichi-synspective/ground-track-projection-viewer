@@ -48,6 +48,21 @@ export function renderCell(
   coast: readonly (readonly Point[])[],
   tracks: readonly DrawnTrack[],
 ): void {
+  renderCellBase(target, scale, dpr, theme, coast);
+  appendToCell(target, scale, dpr, theme, positionsOf(tracks, 0, Infinity));
+}
+
+/**
+ * Renders the unit cell without tracks into `target` at `scale` device pixels per map unit: tile outlines and
+ * coastlines under the four tile transforms. The tracks are then drawn with {@link appendToCell}.
+ */
+export function renderCellBase(
+  target: HTMLCanvasElement,
+  scale: number,
+  dpr: number,
+  theme: Theme,
+  coast: readonly (readonly Point[])[],
+): void {
   const { x0, x1, y0, y1 } = CELL;
   const w = Math.round((x1 - x0) * scale);
   const h = Math.round((y1 - y0) * scale);
@@ -77,13 +92,6 @@ export function renderCell(
   b.strokeStyle = theme.coast;
   b.lineWidth = 0.8 * dpr;
   for (const m of TILE_TRANSFORMS) for (const piece of coast) polyline(b, toPx, piece, m);
-  appendToCell(
-    target,
-    scale,
-    dpr,
-    theme,
-    tracks.map((tr) => ({ color: tr.color, chunks: tr.chunks, withStart: !tr.trimmed })),
-  );
 }
 
 /**
@@ -124,6 +132,18 @@ export function appendToCell(
         b.stroke();
       });
 }
+
+/**
+ * Chunk positions `from` (included) to `to` (excluded) of every track, to draw onto a unit cell that already
+ * holds the positions before `from`: a track's start square is still to be drawn unless it lies before `from`
+ * or has been dropped.
+ */
+export const positionsOf = (tracks: readonly DrawnTrack[], from: number, to: number): CellTrack[] =>
+  tracks.map((tr) => ({
+    color: tr.color,
+    chunks: tr.chunks.slice(from, to),
+    withStart: !tr.trimmed && !tr.chunks.slice(0, from).some((c) => c.first),
+  }));
 
 /**
  * What a unit cell rendered for `prev` lacks to show `next`: for each track, the chunks it has gained and
@@ -184,6 +204,25 @@ if (import.meta.vitest) {
     trimmed: false,
   });
   const [c0, c1, c2] = [chunk(0), chunk(1), chunk(2)];
+
+  describe("positionsOf", () => {
+    it("gives each slice of positions its chunks, with the start square only in the slice that first has one", () => {
+      const tr = track(c0, c1, c2);
+      expect([0, 1, 2].map((k) => positionsOf([tr], k, k + 1)[0])).toEqual([
+        { color: "red", chunks: [c0], withStart: true },
+        { color: "red", chunks: [c1], withStart: true },
+        { color: "red", chunks: [c2], withStart: false },
+      ]);
+    });
+
+    it("gives all positions at once as the whole track", () => {
+      expect(positionsOf([track(c0, c1)], 0, Infinity)).toEqual([{ color: "red", chunks: [c0, c1], withStart: true }]);
+    });
+
+    it("gives no start square to a track whose start has been dropped", () => {
+      expect(positionsOf([{ ...track(c1, c2), trimmed: true }], 0, 1)[0].withStart).toBe(false);
+    });
+  });
 
   describe("cellAdditions", () => {
     it("adds the new chunks, and the start square while the track has none", () => {
