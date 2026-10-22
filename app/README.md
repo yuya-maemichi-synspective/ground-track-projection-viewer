@@ -8,12 +8,13 @@ Developed with Node 26.13.1 and npm 11.20.0; run the commands from this director
 npm install
 npm run dev      # development server
 npm test         # unit tests (Vitest)
+npm run bench    # timings of the worker's stages
 npm run build    # type-check and production build into dist/
 npm run preview  # serve the production build
 npm run lint     # lint (oxlint)
 ```
 
-Unit tests sit at the bottom of the source files in `if (import.meta.vitest)` blocks; tests that need extra dependencies or fixtures are separate `*.test.ts` files.
+Unit tests sit at the bottom of the source files in `if (import.meta.vitest)` blocks; tests that need extra dependencies or fixtures are separate `*.test.ts` files, and benchmarks are `*.bench.ts` files.
 
 Documentation:
 

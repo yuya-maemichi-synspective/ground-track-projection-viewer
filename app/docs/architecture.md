@@ -54,7 +54,7 @@ The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `
 |---|---|
 | `geo/` | Peirce projection, tile transforms and cut detection (`peirce.ts`), splitting polylines at cuts (`pieces.ts`), coastlines (`coast.ts`, from `data/`). DOM-free. |
 | `orbit/` | TLE parsing and SGP4 propagation to sub-satellite points. `sgp4-parity.test.ts` checks it against satellite.js 5. DOM-free. |
-| `track/` | Chunk assembly (`build.ts`), time marks, mergeable speed statistics, and the span of a track between two times. DOM-free. |
+| `track/` | Chunk assembly (`build.ts`), time marks, mergeable speed statistics, and the span of a track between two times. `build.bench.ts` times the worker's stages. DOM-free. |
 | `render/cell.ts` | Rendering the unit cell and appending chunks to it. |
 | `render/frame.ts` | Zoom bounds, the cell's scale, and the per-frame drawing: pattern fill, trail and current positions. |
 | `render/scene.ts` | The imperative map: canvas, view, cell cache, pointer input. |

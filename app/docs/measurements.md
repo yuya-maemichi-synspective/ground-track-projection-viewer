@@ -23,3 +23,9 @@ The first chunk increment at the same 48 h × 1 s, 2026-10-20, dev build, device
 Retention at the same 48 h × 1 s, 2026-10-21, dev build, device-pixel ratio 2, playing at 600× past 54 h:
 
 - Chunks were dropped twice in 85 s of playback, 38 s apart, and each drop paused the UI thread once, for 132 and 138 ms; no other task ran over 50 ms.
+
+The worker's time at the same 48 h × 1 s, 2026-10-22, in Node 26 rather than the browser, over the 96 chunks of the three satellites. `npm run bench` in `app/` measures `propagate`, `splitAtCutsIndexed`, `buildChunk` and the structured clone of the chunks; the split inside `buildChunk` and inside `propagate` came from a one-off script that timed each stage:
+
+- `buildChunk` took 1.7 s for all chunks, and the structured clone of them 0.1 s, so 1.8 s in all, against the 2.0 s from request to drawing measured in the browser on 2026-10-17.
+- Of the 1.7 s, SGP4 took 0.24 s, `gstime` 0.06 s and `eciToGeodetic` 0.56 s (0.87 s for `propagate` as a whole), the projection inside `splitAtCutsIndexed` 0.4 s, the projection again over every point to find the chunk's `first` 0.4 s, and the cut test, times, time marks and speed moments 0.05 s together.
+- The WASM bulk propagator of satellite.js could replace at most `propagate`, half of the worker's time; it does not touch the pauses on the UI thread.
