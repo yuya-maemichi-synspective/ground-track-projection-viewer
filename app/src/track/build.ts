@@ -1,7 +1,7 @@
 import type { SatRec } from "satellite.js";
 import { peirce, type Point } from "../geo/peirce";
-import { splitAtCutsIndexed } from "../geo/pieces";
-import { epochMs, inclinationDeg, propagate, toSatRec } from "../orbit/propagate";
+import { splitAtCutsIndexed, type LonLat } from "../geo/pieces";
+import { epochMs, inclinationDeg, propagate, subpoint, toSatRec } from "../orbit/propagate";
 import { parseTle, SAMPLE_TLE } from "../orbit/tle";
 import { timeMarks } from "./marks";
 import { mergeMoments, NO_SPEEDS, speedMoments, speedStats, type SpeedMoments, type SpeedStats } from "./stats";
@@ -76,15 +76,23 @@ export function buildChunk(rec: SatRec, w: Window, [from, to]: [number, number])
         return p ? [{ at: p, t: ms(t) }] : [];
       })
     : [];
-  const first = samples.points.map(([lon, lat]) => peirce(lon, lat)).find((p) => p !== null) ?? null;
   return {
     from: ms(from * w.dt),
     to: ms(to * w.dt),
     pieces,
     marks,
-    first,
+    first: firstProjected(samples.points),
     speeds: speedMoments(pieces.map((p) => p.points), w.dt),
   };
+}
+
+/** Projection of the first of `points` that projects, or null if none does; the points after it are not projected. */
+function firstProjected(points: readonly LonLat[]): Point | null {
+  for (const [lon, lat] of points) {
+    const p = peirce(lon, lat);
+    if (p) return p;
+  }
+  return null;
 }
 
 /**
@@ -166,6 +174,13 @@ if (import.meta.vitest) {
       const { chunks } = build(recs[0]);
       expect(chunks.map((c) => (c.from - w.t0ms) / 1000)).toEqual([0, 1800, 3600, 5400, 7200, 9000]);
       expect(chunks.at(-1)!.to).toBe(w.t0ms + 10800_000);
+    });
+
+    it("starts each chunk at its first sample that projects", () => {
+      for (const c of build(recs[0]).chunks) {
+        const [lon, lat] = subpoint(recs[0], c.from)!;
+        expect(c.first).toEqual(peirce(lon, lat));
+      }
     });
 
     it("places the same marks as the whole window, once each, at multiples of the interval", () => {

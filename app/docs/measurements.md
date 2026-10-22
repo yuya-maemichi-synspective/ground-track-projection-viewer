@@ -28,4 +28,5 @@ The worker's time at the same 48 h × 1 s, 2026-10-22, in Node 26 rather than th
 
 - `buildChunk` took 1.7 s for all chunks, and the structured clone of them 0.1 s, so 1.8 s in all, against the 2.0 s from request to drawing measured in the browser on 2026-10-17.
 - Of the 1.7 s, SGP4 took 0.24 s, `gstime` 0.06 s and `eciToGeodetic` 0.56 s (0.87 s for `propagate` as a whole), the projection inside `splitAtCutsIndexed` 0.4 s, the projection again over every point to find the chunk's `first` 0.4 s, and the cut test, times, time marks and speed moments 0.05 s together.
+- Stopping the search for `first` at the first sample that projects brought `buildChunk` to 1.26 s the same day.
 - The WASM bulk propagator of satellite.js could replace at most `propagate`, half of the worker's time; it does not touch the pauses on the UI thread.
