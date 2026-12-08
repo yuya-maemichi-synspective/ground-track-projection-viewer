@@ -93,6 +93,29 @@ export function crossesCut(lon0: number, lat0: number, lon1: number, lat1: numbe
   return c !== null && c.lat < 0;
 }
 
+/** A point on the unit sphere. */
+export type Vec3 = [number, number, number];
+
+/** The point at longitude `lon` and latitude `lat` (degrees) on the unit sphere. */
+export function toUnit(lon: number, lat: number): Vec3 {
+  const [l, p] = [(lon * Math.PI) / 180, (lat * Math.PI) / 180];
+  return [Math.cos(p) * Math.cos(l), Math.cos(p) * Math.sin(l), Math.sin(p)];
+}
+
+/** The four branch points of the base square: the equator at the edge meridians. */
+export const BRANCH_POINTS: readonly Vec3[] = EDGE_MERIDIANS.map((m) => toUnit(m, 0));
+
+/**
+ * The natural logarithm of the projection's scale factor at `p`, up to an additive constant. The flat metric of a
+ * sphere with four cone points of angle π makes the scale factor proportional to ∏ chord(p, Aᵢ)^(−1/2) over the
+ * branch points Aᵢ, so ln k = −¼ Σ ln |p − Aᵢ|² + constant. Infinite at a branch point.
+ */
+export function logScale(p: Vec3): number {
+  let sum = 0;
+  for (const a of BRANCH_POINTS) sum += Math.log((p[0] - a[0]) ** 2 + (p[1] - a[1]) ** 2 + (p[2] - a[2]) ** 2);
+  return -sum / 4;
+}
+
 if (import.meta.vitest) {
   const { describe, expect, it } = import.meta.vitest;
   const expectPoint = (p: readonly [number, number] | null, x: number, y: number, digits = 6) => {
@@ -127,6 +150,30 @@ if (import.meta.vitest) {
           const p = peirce(lon, lat)!;
           expect(Math.max(Math.abs(p[0]), Math.abs(p[1]))).toBeLessThanOrEqual(1 + 1e-4);
         }
+    });
+  });
+
+  describe("logScale", () => {
+    // ln k measured on the projection: the map distance of a small step east and north over its angle on the sphere.
+    const measured = (lon: number, lat: number) => {
+      const h = 1e-5;
+      const p = peirce(lon, lat)!;
+      const dist = (q: Point | null) => Math.hypot(q![0] - p[0], q![1] - p[1]);
+      const east = dist(peirce(lon + h, lat)) / ((h * Math.PI) / 180) / Math.cos((lat * Math.PI) / 180);
+      const north = dist(peirce(lon, lat + h)) / ((h * Math.PI) / 180);
+      return Math.log((east + north) / 2);
+    };
+    // Points spread over the sphere, away from the cuts and from the branch points.
+    const points = [-60, -30, 0, 30, 60].flatMap((lat) => [20, 65, 110, 160, 200, 250, 335].map((lon) => [lon, lat]));
+
+    it("matches the projection's scale factor up to a constant", () => {
+      const offsets = points.map(([lon, lat]) => measured(lon, lat) - logScale(toUnit(lon, lat)));
+      const spread = Math.max(...offsets) - Math.min(...offsets);
+      expect(spread).toBeLessThan(1e-4);
+    });
+
+    it("grows without bound toward a branch point", () => {
+      expect(logScale(toUnit(0.001, 0))).toBeGreaterThan(logScale(toUnit(1, 0)) + 1);
     });
   });
 

@@ -37,3 +37,8 @@ Rebuilding the cell over frames at the same 48 h × 1 s, 2026-10-22, dev build, 
 - Five zoom steps 0.7 s apart ran no task over 50 ms; the longest frame took 17.6 ms, against a pause of about 105 ms per step before.
 - Playing at 600× through two batches of drops ran no task over 50 ms; the longest frame took 41.7 ms, against 132 and 138 ms per drop before.
 - The cell drawn in slices and the cell drawn at once were identical, pixel for pixel, at 12 h × 1 s.
+
+The speed measures of the technical note of 2026-12-03 (σ_ls and CV_ε) in place of the CV and max/min ratio of the projected pieces, 2026-12-08, `npm run bench` in Node 26 at the same 48 h × 1 s, against the commit before on the same day:
+
+- `buildChunk` took 1.34 s for all chunks, against 1.22 s before: the scale factor and arc of every step cost 0.12 s. `propagate`, the split and the structured clone changed by less than 4%.
+- Over 24 h at 10 s steps, the three sample satellites scored σ_ls 0.232 (97.4°), 0.215 (51.6°) and 0.198 (30.0°), against 0.23 at 82.6° effective inclination, 0.21–0.22 between 45° and 55°, and 0.20 at 30° for Peirce in the note's §4.4.

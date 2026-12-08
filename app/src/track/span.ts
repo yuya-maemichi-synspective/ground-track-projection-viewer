@@ -112,7 +112,7 @@ if (import.meta.vitest) {
       pieces: [piece(from, (from + to) / 2, to)],
       marks: [{ at: [from, 0], t: from }],
       first: [from, 0],
-      speeds: { n: 0, mean: 0, m2: 0, min: Infinity, max: -Infinity },
+      speeds: { logs: { n: 0, mean: 0, m2: 0 }, far: { n: 0, mean: 0, m2: 0 } },
     });
     const chunks = [chunk(0, 10), chunk(10, 20), chunk(20, 30)];
 

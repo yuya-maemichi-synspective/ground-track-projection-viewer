@@ -76,8 +76,8 @@ export function Panel({
               <th></th>
               <th>Satellite</th>
               <th>Incl.</th>
-              <th>Speed CV</th>
-              <th>Max/min</th>
+              <th>σ ln s</th>
+              <th>CVε</th>
             </tr>
           </thead>
           <tbody>
@@ -90,8 +90,8 @@ export function Panel({
                   </td>
                   <td>{t.name}</td>
                   <td>{t.inclination.toFixed(1)}°</td>
-                  <td>{stats.cv.toFixed(3)}</td>
-                  <td>{stats.ratio.toFixed(2)}</td>
+                  <td>{stats.sigmaLs.toFixed(3)}</td>
+                  <td>{stats.cvEps.toFixed(3)}</td>
                 </tr>
               );
             })}
@@ -99,7 +99,8 @@ export function Panel({
         </table>
       )}
       <p className="note">
-        Speed CV is the coefficient of variation of the apparent speed of the drawn point at the chosen step; lower is
+        σ ln s is the standard deviation of the log of the apparent speed of the drawn point over every step; CVε is
+        the coefficient of variation of that speed over the steps more than 1° from the four singular points. Lower is
         more uniform. Marks are equal time intervals, so even spacing means even apparent speed.
       </p>
     </aside>

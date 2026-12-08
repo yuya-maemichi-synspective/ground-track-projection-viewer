@@ -82,7 +82,7 @@ export function buildChunk(rec: SatRec, w: Window, [from, to]: [number, number])
     pieces,
     marks,
     first: firstProjected(samples.points),
-    speeds: speedMoments(pieces.map((p) => p.points), w.dt),
+    speeds: speedMoments(samples, w.dt),
   };
 }
 
@@ -156,7 +156,7 @@ if (import.meta.vitest) {
         const tr = build(rec);
         expect(tr.chunks).toHaveLength(6);
         expect(trackStart(tr)).toEqual(tr.chunks[0].pieces[0].points[0]);
-        expect(trackStats(tr).cv).toBeGreaterThan(0);
+        expect(trackStats(tr).sigmaLs).toBeGreaterThan(0);
       }
     });
 
@@ -192,11 +192,19 @@ if (import.meta.vitest) {
       }
     });
 
-    it("counts every segment of the whole window once in the merged speeds", () => {
+    it("scores the sun-synchronous sample as the technical note scores Peirce at that inclination", () => {
+      // report.md §4.4: σ_ls 0.23 over 24 h for the SSO at 97.4°, at 10 s steps.
+      const day = { ...w, dt: 10 };
+      const chunks = chunkRanges(day, 0, day.t0ms + 24 * 3600_000).map((r) => buildChunk(recs[0], day, r));
+      expect(trackStats({ ...trackHead("x", recs[0]), chunks, trimmed: false }).sigmaLs).toBeCloseTo(0.23, 2);
+    });
+
+    it("counts every step of the whole window once in the merged speeds", () => {
       const merged = build(recs[0]).chunks.map((c) => c.speeds).reduce(mergeMoments, NO_SPEEDS);
       const once = whole(recs[0]).speeds;
-      expect([merged.n, merged.min, merged.max]).toEqual([once.n, once.min, once.max]);
-      expect(speedStats(merged).cv).toBeCloseTo(speedStats(once).cv, 12);
+      expect([merged.logs.n, merged.far.n]).toEqual([once.logs.n, once.far.n]);
+      expect(speedStats(merged).sigmaLs).toBeCloseTo(speedStats(once).sigmaLs, 12);
+      expect(speedStats(merged).cvEps).toBeCloseTo(speedStats(once).cvEps, 12);
     });
 
     it("splits a sun-synchronous track at the cuts about 2.5 times per orbit", () => {

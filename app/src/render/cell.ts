@@ -192,7 +192,7 @@ if (import.meta.vitest) {
     pieces: [],
     marks: [],
     first: x ? [x, 0] : null,
-    speeds: { n: 0, mean: 0, m2: 0, min: Infinity, max: -Infinity },
+    speeds: { logs: { n: 0, mean: 0, m2: 0 }, far: { n: 0, mean: 0, m2: 0 } },
   });
   const rec = {} as DrawnTrack["rec"];
   const track = (...chunks: TrackChunk[]): DrawnTrack => ({
