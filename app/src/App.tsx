@@ -16,7 +16,8 @@ import { Panel } from "./Panel";
 import { Playback } from "./Playback";
 import { hasPoints } from "./track/build";
 
-type Drawn = Drawing & { id: number };
+// The step, in seconds, of the request the drawing was computed for.
+type Drawn = Drawing & { id: number; dt: number };
 
 /** How long input must pause before the tracks are redrawn, in ms. */
 const REDRAW_DELAY_MS = 300;
@@ -70,7 +71,7 @@ export default function App() {
           if (extension.current?.id !== id) extension.current = { id, aheadMs: ahead, askedMs: 0 };
           // Not a transition: one started while this async action is pending would be committed with the action,
           // at its end, so no chunk would show before the last.
-          setDrawn((prev) => ({ ...appendChunk(prev?.id === id ? prev : opened, part), id }));
+          setDrawn((prev) => ({ ...appendChunk(prev?.id === id ? prev : opened, part), id, dt: request.dt }));
         });
         if (!end) return;
         startTransition(() => setStatus(end.status));
@@ -123,6 +124,8 @@ export default function App() {
         computing={computing}
         status={status}
         tracks={shown}
+        heldMs={drawn ? drawn.untilMs - drawn.fromMs : 0}
+        dt={drawn?.dt ?? 0}
         playback={
           drawn &&
           playable && (

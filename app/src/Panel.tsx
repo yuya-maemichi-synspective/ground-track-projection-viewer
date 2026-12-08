@@ -1,7 +1,10 @@
 import { useState, type ReactNode } from "react";
-import { INPUT_RANGES, type DrawForm } from "./draw";
+import { INPUT_RANGES, NOTE_WINDOW_HOURS, type DrawForm } from "./draw";
 import type { DrawnTrack } from "./render/cell";
 import { trackStats } from "./track/build";
+
+/** The longest step, in seconds, at which the technical note (report.md) checks that σ_ls barely changes. */
+const NOTE_MAX_STEP_S = 30;
 
 /**
  * The control panel: TLE and window inputs, status, the playback slot and the per-satellite table. It can be
@@ -13,6 +16,8 @@ export function Panel({
   computing,
   status,
   tracks,
+  heldMs,
+  dt,
   playback,
 }: {
   form: DrawForm;
@@ -21,6 +26,10 @@ export function Panel({
   computing: boolean;
   status: string;
   tracks: readonly DrawnTrack[];
+  /** The length of the held range the tracks and their speed figures cover, in ms. */
+  heldMs: number;
+  /** The step of the drawing, in seconds. */
+  dt: number;
   playback: ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState(false);
@@ -97,6 +106,13 @@ export function Panel({
             })}
           </tbody>
         </table>
+      )}
+      {tracks.length > 0 && (heldMs < NOTE_WINDOW_HOURS * 3600_000 || dt > NOTE_MAX_STEP_S) && (
+        <p className="note">
+          These figures cover {+(heldMs / 3600_000).toFixed(1)} h at {dt} s steps. The technical note scores{" "}
+          {NOTE_WINDOW_HOURS} h and checks its values only at steps up to {NOTE_MAX_STEP_S} s, so these figures
+          are not comparable with the note's.
+        </p>
       )}
       <p className="note">
         σ ln s is the standard deviation of the log of the apparent speed of the drawn point over every step; CVε is

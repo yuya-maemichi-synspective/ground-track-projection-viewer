@@ -64,8 +64,20 @@ export type Computation = {
  */
 export const INPUT_RANGES = { hours: [0.5, 48], dt: [1, 300], markMinutes: [1, 120] } as const;
 
+/**
+ * The window, in hours, over which the technical note (report.md) scores apparent-speed uniformity; the panel's
+ * speed figures are comparable with the note's only over a held range at least this long.
+ */
+export const NOTE_WINDOW_HOURS = 24;
+
 /** The panel's initial inputs. */
-export const INITIAL_FORM: DrawForm = { tle: SAMPLE_TLE, start: "", hours: "3", dt: "10", markMinutes: "10" };
+export const INITIAL_FORM: DrawForm = {
+  tle: SAMPLE_TLE,
+  start: "",
+  hours: String(NOTE_WINDOW_HOURS),
+  dt: "10",
+  markMinutes: "10",
+};
 
 /** Formats Unix ms as an RFC 3339 date-time in UTC, without milliseconds when they are zero. */
 export const formatUtc = (ms: number): string => new Date(ms).toISOString().replace(".000Z", "Z");
@@ -204,7 +216,8 @@ if (import.meta.vitest) {
   const { describe, expect, it } = import.meta.vitest;
   const { hasPoints } = await import("./track/build");
   const { NO_SPEEDS } = await import("./track/stats");
-  const sample = (readForm(INITIAL_FORM) as { request: DrawRequest }).request;
+  // The sample cut to 3 h, which keeps the chunk counts small.
+  const sample = { ...(readForm(INITIAL_FORM) as { request: DrawRequest }).request, hours: 3 };
   // Receives every message of the computation for the form, as the UI does.
   const draw = (form: DrawForm) => {
     const r = readForm(form);
@@ -222,7 +235,7 @@ if (import.meta.vitest) {
     it("starts the sample at the newest epoch", () => {
       const r = readForm(INITIAL_FORM);
       expect(r.ok && formatUtc(r.request.t0ms)).toBe("2025-11-21T00:00:00Z");
-      expect(r.ok && [r.request.hours, r.request.dt, r.request.markInterval]).toEqual([3, 10, 600]);
+      expect(r.ok && [r.request.hours, r.request.dt, r.request.markInterval]).toEqual([24, 10, 600]);
     });
 
     it("uses an explicit start time", () => {
@@ -266,8 +279,8 @@ if (import.meta.vitest) {
     it("draws the sample", () => {
       const d = draw(INITIAL_FORM)!;
       expect(d.tracks.map((t) => t.color)).toEqual(TRACK_COLORS.slice(0, 3));
-      expect(d.untilMs - d.fromMs).toBe(10800_000);
-      expect(d.status).toMatch(/^3 tracks from 2025-11-21T00:00:00Z, 3 h at 10 s steps\./);
+      expect(d.untilMs - d.fromMs).toBe(86400_000);
+      expect(d.status).toMatch(/^3 tracks from 2025-11-21T00:00:00Z, 24 h at 10 s steps\./);
     });
 
     it("draws nothing, rather than failing, when no satellite propagates", () => {

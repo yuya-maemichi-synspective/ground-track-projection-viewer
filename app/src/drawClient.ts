@@ -114,7 +114,8 @@ if (import.meta.vitest) {
       this.onerror?.call(this as unknown as Worker, new ErrorEvent("error", { message, cancelable: true }));
     }
   }
-  const request = (readForm(INITIAL_FORM) as { request: DrawRequest }).request;
+  // The sample cut to 3 h, which keeps the chunk counts small.
+  const request = { ...(readForm(INITIAL_FORM) as { request: DrawRequest }).request, hours: 3 };
   const setup = () => {
     const workers: FakeWorker[] = [];
     const client = createDrawClient(() => {
