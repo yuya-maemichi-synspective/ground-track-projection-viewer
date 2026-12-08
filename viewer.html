@@ -106,7 +106,6 @@ const tile = (x,y,a,b) => { const s = ((a+b)&1) ? -1 : 1; return [s*x + 2*a, s*y
 
 // Peirce: half side = 1, north pole at (0,0), south pole at the corners, singular points (equator) at the edge
 // midpoints (1,0) lon 0, (0,-1) lon 90, (-1,0) lon 180, (0,1) lon 270. Cuts are the four southern half-meridians there.
-const EDGE_AXIS = {0:[0,+1], 90:[1,-1], 180:[0,-1], 270:[1,+1]};
 function meridianCrossing(lon0,lat0,lon1,lat1, meridians){
   const d = ((lon1-lon0+540)%360)-180; if (Math.abs(d) > 90) return null;
   for (const m of meridians){ const a = ((lon0-m+540)%360)-180, b = a+d;
@@ -181,7 +180,7 @@ function speedStats(pieces, dt){
 // ---------- rendering
 // The tiling has translation periods of 2 tiles (4 map units) in x and y, so one 2x2 block of tiles is a
 // period cell. The block is rendered once into an offscreen canvas at the current zoom, and panning is a
-// single pattern fill. Unwrapped tracks are folded into the block cell by translating each segment.
+// single pattern fill. Coastlines and tracks are drawn into the block once for each tile map of the cell.
 const canvas = document.getElementById("map"), ctx = canvas.getContext("2d");
 let view = {x:0, y:0, px:0};           // (x,y): map coords at viewport center; px: pixels per half side
 let tracks = [], block = null, pattern = null, theme = {};
@@ -265,7 +264,6 @@ function setPlaying(on){
 }
 document.getElementById("play").addEventListener("click", () => setPlaying(!clock.playing));
 document.getElementById("slider").addEventListener("input", e => { setPlaying(false); setNow(clock.span * e.target.value/1000); });
-let zoomTimer = null;
 function setZoom(px){ view.px = Math.max(40, Math.min(MAXPX, px)); pattern = null; draw(); }
 
 // ---------- interaction

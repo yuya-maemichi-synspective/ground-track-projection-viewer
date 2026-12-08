@@ -130,7 +130,7 @@ let P = PROJECTIONS.kavrayskiy7;
 const peirce = (lon,lat) => P.fwd(lon,lat);
 const crossedEdge = (a,b,c,d) => P.crossed(a,b,c,d);
 
-// Coastlines: split where a segment crosses a cut; each piece stays inside the base square.
+// Coastlines: split where a segment crosses the antimeridian; each piece stays inside the map.
 let coastPieces = [];
 function buildCoast(){ coastPieces = [];
 for (const line of COAST){
@@ -166,7 +166,7 @@ function propagate(rec, t0ms, hours, dt){
   for (let k=0;k<n;k++){ const s = subpoint(rec, t0ms + k*dt*1000); if (!s) continue; lon.push(s[0]); lat.push(s[1]); t.push(k*dt); }
   return {lat, lon, t, inc: rec.inclo*180/Math.PI};
 }
-// Apparent speed from the base-square pieces: consecutive samples within a piece; segments that cross a cut are
+// Apparent speed from the pieces: consecutive samples within a piece; segments that cross a cut are
 // not inside any piece and so are excluded, as in the offline evaluation.
 function speedStats(pieces, dt){
   const s=[]; for (const piece of pieces) for (let k=1;k<piece.length;k++) s.push(Math.hypot(piece[k][0]-piece[k-1][0], piece[k][1]-piece[k-1][1])/dt);
@@ -176,11 +176,10 @@ function speedStats(pieces, dt){
 }
 
 // ---------- rendering
-// The tiling has translation periods of 2 tiles (4 map units) in x and y, so one 2x2 block of tiles is a
-// period cell. The block is rendered once into an offscreen canvas at the current zoom, and panning is a
-// single pattern fill. Unwrapped tracks are folded into the block cell by translating each segment.
+// The map does not tile, so the block is the map itself. It is rendered once into an offscreen canvas at the
+// current zoom, and panning is a single fill of it without repetition.
 const canvas = document.getElementById("map"), ctx = canvas.getContext("2d");
-let view = {x:0, y:0, px:0};           // (x,y): map coords at viewport center; px: pixels per half side
+let view = {x:0, y:0, px:0};           // (x,y): map coords at viewport center; px: pixels per half width
 let tracks = [], block = null, pattern = null, theme = {};
 const MAXPX = 1500;
 function readTheme(){ const cs = getComputedStyle(document.documentElement); for (const k of ["bg","paper","coast","frame"]) theme[k] = cs.getPropertyValue("--"+k).trim(); }
@@ -222,7 +221,7 @@ function draw(){
   ctx.setTransform(1,0,0,1,tx,ty); ctx.fillStyle = pattern; ctx.fillRect(-tx,-ty,W,H);
   drawPositions(s);
 }
-// Current positions: one SGP4 evaluation per satellite per frame, drawn once per visible tile.
+// Current positions: one SGP4 evaluation per satellite per frame, each drawn once.
 let clock = {t0:0, span:0, now:0, playing:false, lastFrame:0};
 function drawPositions(s){
   if (!tracks.length || !clock.span) return;
@@ -262,7 +261,6 @@ function setPlaying(on){
 }
 document.getElementById("play").addEventListener("click", () => setPlaying(!clock.playing));
 document.getElementById("slider").addEventListener("input", e => { setPlaying(false); setNow(clock.span * e.target.value/1000); });
-let zoomTimer = null;
 function setZoom(px){ view.px = Math.max(40, Math.min(MAXPX, px)); pattern = null; draw(); }
 
 // ---------- interaction
