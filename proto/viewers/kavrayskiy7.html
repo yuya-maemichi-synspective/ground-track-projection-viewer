@@ -102,7 +102,6 @@ const COLORS = ["#D5461F","#1F6FD5","#2A9D4A","#8E44AD","#E0A800","#0E9AA7","#C2
 
 // ---------- Projection: fwd(lon,lat) in map units, the unit cell, the tile transforms inside it (identity here),
 // the repeat mode (none: a pseudocylindrical map does not tile), and the cut test (antimeridian).
-const tile = (x,y,a,b) => { const s = ((a+b)&1) ? -1 : 1; return [s*x + 2*a, s*y + 2*b]; };
 
 function meridianCrossing(lon0,lat0,lon1,lat1, meridians){
   const d = ((lon1-lon0+540)%360)-180; if (Math.abs(d) > 90) return null;
@@ -127,7 +126,7 @@ const PROJECTIONS = {
   })(),
 };
 let P = PROJECTIONS.kavrayskiy7;
-const peirce = (lon,lat) => P.fwd(lon,lat);
+const project = (lon,lat) => P.fwd(lon,lat);
 const crossedEdge = (a,b,c,d) => P.crossed(a,b,c,d);
 
 // Coastlines: split where a segment crosses the antimeridian; each piece stays inside the map.
@@ -136,7 +135,7 @@ function buildCoast(){ coastPieces = [];
 for (const line of COAST){
   let piece = [];
   for (let k=0;k<line.length;k++){
-    const p = peirce(line[k][0], line[k][1]);
+    const p = project(line[k][0], line[k][1]);
     if (!p || (k>0 && crossedEdge(line[k-1][0],line[k-1][1],line[k][0],line[k][1]))){ if (piece.length>1) coastPieces.push(piece); piece = p?[p]:[]; continue; }
     piece.push(p);
   }
@@ -234,7 +233,7 @@ function drawPositions(s){
   ctx.setTransform(1,0,0,1,0,0);
   for (const tr of tracks){
     const sp = subpoint(tr.rec, clock.t0 + clock.now*1000); if (!sp) continue;
-    const p = peirce(sp[0], sp[1]); if (!p) continue;
+    const p = project(sp[0], sp[1]); if (!p) continue;
     ctx.fillStyle = tr.color; ctx.strokeStyle = theme.paper; ctx.lineWidth = 2*dpr;
     for (const m of P.tiles){ const c = m(p);
       for (let i=i0;i<=i1;i++) for (let j=j0;j<=j1;j++){ const q = toPx(c[0]+i*cw, c[1]+j*ch); ctx.beginPath(); ctx.arc(q[0],q[1],6*dpr,0,2*Math.PI); ctx.fill(); ctx.stroke(); } }
@@ -288,7 +287,7 @@ function run(){
     const rec = recs[i]; const tr = propagate(rec, t0ms, hours, dt);
     if (!tr.lat.length){ status.textContent = `${sat.name}: propagation produced no points.`; return; }
     const pieces = [], marks = []; let piece = [], start = null;
-    for (let k=0;k<tr.lat.length;k++){ const p = peirce(tr.lon[k], tr.lat[k]);
+    for (let k=0;k<tr.lat.length;k++){ const p = project(tr.lon[k], tr.lat[k]);
       if (!p || (k>0 && crossedEdge(tr.lon[k-1],tr.lat[k-1],tr.lon[k],tr.lat[k]))){ if (piece.length>1) pieces.push(piece); piece = p?[p]:[]; }
       else piece.push(p);
       if (p && !start) start = p; }
@@ -298,7 +297,7 @@ function run(){
       const tm = m*tick; while (k+1 < tr.t.length && tr.t[k+1] <= tm) k++;
       if (k+1 >= tr.t.length) break;
       const f = (tm - tr.t[k])/(tr.t[k+1]-tr.t[k]), dlon = ((tr.lon[k+1]-tr.lon[k]+540)%360)-180;
-      const q = peirce(tr.lon[k] + f*dlon, tr.lat[k] + f*(tr.lat[k+1]-tr.lat[k])); if (q) marks.push(q); }
+      const q = project(tr.lon[k] + f*dlon, tr.lat[k] + f*(tr.lat[k+1]-tr.lat[k])); if (q) marks.push(q); }
     const st = speedStats(pieces, dt); const color = COLORS[i % COLORS.length];
     tracks.push({name: sat.name, rec, pieces, marks, start, color});
     const row = tbody.insertRow(); row.innerHTML = `<td class="sw"><span style="background:${color}"></span></td><td>${sat.name}</td><td>${tr.inc.toFixed(1)}°</td><td>${st.cv.toFixed(3)}</td><td>${st.ratio.toFixed(2)}</td>`;
