@@ -13,7 +13,7 @@ import {
   type Scale,
   type Theme,
 } from "./cell";
-import { cellScale, clampPx, drawEmphasis, drawMap, drawPositions, initialPx, minPx, type View } from "./frame";
+import { cellScale, clampPx, drawEmphasis, drawMap, drawPositions, initialPx, minPx, moveView, type View } from "./frame";
 
 /** The imperative map: owns the canvas, the view, the rendered unit cell and the pointer interaction. */
 export type Scene = {
@@ -145,21 +145,28 @@ export function createScene(canvas: HTMLCanvasElement, map: Projection): Scene {
     draw();
   };
 
-  let drag: { x: number; y: number; vx: number; vy: number } | null = null;
+  // The pointers holding the map, by id, in CSS pixels from the viewport center: one drags it, two or more pinch it.
+  // The view moves by the step since the last event, so a finger can join or leave without a jump.
+  const pointers = new Map<number, Point>();
+  const pointOf = (e: PointerEvent): Point => [e.clientX - innerWidth / 2, e.clientY - innerHeight / 2];
   const onPointerDown = (e: PointerEvent) => {
-    drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
+    pointers.set(e.pointerId, pointOf(e));
     canvas.setPointerCapture(e.pointerId);
     canvas.classList.add("dragging");
   };
   const onPointerMove = (e: PointerEvent) => {
-    if (!drag) return;
-    view.x = drag.vx - (e.clientX - drag.x) / view.px;
-    view.y = drag.vy + (e.clientY - drag.y) / view.px;
+    if (!pointers.has(e.pointerId)) return;
+    const from = [...pointers.values()];
+    pointers.set(e.pointerId, pointOf(e));
+    Object.assign(view, moveView(view, from, [...pointers.values()], (px) => clampPx(px, floor(), map)));
     drawSoon();
   };
-  const onPointerEnd = () => {
-    drag = null;
-    canvas.classList.remove("dragging");
+  const onPointerEnd = (e: PointerEvent) => {
+    if (!pointers.delete(e.pointerId)) return;
+    if (!pointers.size) canvas.classList.remove("dragging");
+    // A pinch changes the zoom at every event, which would keep restarting the rebuild, so it waits for a finger to
+    // lift; until then the old cell is stretched.
+    rescale();
   };
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();

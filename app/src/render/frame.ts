@@ -43,6 +43,30 @@ export const initialPx = (shorterSide: number, { home }: Projection): number => 
 export const clampPx = (px: number, min: number, { home }: Projection): number =>
   Math.max(min, Math.min(MAX_SIDE_PX / home.side, px));
 
+/** The center of the pointers holding the map, and their mean distance from it, 0 for a single pointer. */
+const gripOf = (pointers: readonly Point[]): { x: number; y: number; spread: number } => {
+  const n = pointers.length;
+  const x = pointers.reduce((sum, p) => sum + p[0], 0) / n;
+  const y = pointers.reduce((sum, p) => sum + p[1], 0) / n;
+  return { x, y, spread: pointers.reduce((sum, p) => sum + Math.hypot(p[0] - x, p[1] - y), 0) / n };
+};
+
+/**
+ * The view after the pointers holding the map move from `from` to `to`, the same pointers in the same order, in CSS
+ * pixels from the viewport center with y down. The map point under their center follows it, and the zoom, limited by
+ * `clamp`, follows their spread; a single pointer only pans.
+ */
+export function moveView(
+  view: View,
+  from: readonly Point[],
+  to: readonly Point[],
+  clamp: (px: number) => number,
+): View {
+  const [a, b] = [gripOf(from), gripOf(to)];
+  const px = a.spread > 0 && b.spread > 0 ? clamp((view.px * b.spread) / a.spread) : view.px;
+  return { x: view.x + a.x / view.px - b.x / px, y: view.y - a.y / view.px + b.y / px, px };
+}
+
 /** The part of the map in view, on a canvas of `width` × `height` device pixels at `s` of them per map unit. */
 const viewRect = ({ x, y }: View, { width, height }: HTMLCanvasElement, s: number): Rect => ({
   x0: x - width / 2 / s,
@@ -190,6 +214,43 @@ if (import.meta.vitest) {
     it("fits at most MAX_CELLS_ACROSS cells along either viewport side", () => {
       expect(minPx(1600, 900, PEIRCE)).toBe(100);
       expect(minPx(100, 1600, oblong)).toBe(200);
+    });
+  });
+
+  describe("moveView", () => {
+    const view: View = { x: 1, y: 2, px: 100 };
+    const free = (px: number) => px;
+    /** The map point at (sx, sy) CSS pixels from the viewport center. */
+    const under = (v: View, [sx, sy]: Point): Point => [v.x + sx / v.px, v.y - sy / v.px];
+
+    it("pans with a single pointer", () => {
+      const next = moveView(view, [[10, 10]], [[60, -40]], free);
+      expect(next.x).toBeCloseTo(0.5, 9);
+      expect(next.y).toBeCloseTo(1.5, 9);
+      expect(next.px).toBe(100);
+    });
+
+    it("keeps the map points under two fingers that spread and move", () => {
+      const from: Point[] = [[-50, 20], [50, 20]];
+      const to: Point[] = [[-80, 70], [120, 70]];
+      const next = moveView(view, from, to, free);
+      expect(next.px).toBeCloseTo(200, 9);
+      from.forEach((p, i) => {
+        const [x, y] = under(view, p);
+        const [nx, ny] = under(next, to[i]);
+        expect(nx).toBeCloseTo(x, 9);
+        expect(ny).toBeCloseTo(y, 9);
+      });
+    });
+
+    it("keeps the map point under the fingers' center when the zoom is clamped", () => {
+      const next = moveView(view, [[0, 0], [100, 0]], [[-100, 0], [200, 0]], (px) => Math.min(px, 150));
+      expect(next.px).toBe(150);
+      expect(under(next, [50, 0])[0]).toBeCloseTo(under(view, [50, 0])[0], 9);
+    });
+
+    it("keeps the zoom when the fingers coincide", () => {
+      expect(moveView(view, [[0, 0], [0, 0]], [[-10, 0], [10, 0]], free).px).toBe(100);
     });
   });
 
