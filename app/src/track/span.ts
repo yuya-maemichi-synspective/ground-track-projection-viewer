@@ -1,4 +1,4 @@
-import type { Point } from "../geo/peirce";
+import type { Point } from "../geo/projection";
 import type { Mark, Piece, TrackChunk } from "./build";
 
 /**

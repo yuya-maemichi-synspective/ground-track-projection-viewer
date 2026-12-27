@@ -27,6 +27,11 @@ The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `
 - The speed table shows the two measures of `../../report.md` §2.1: σ_ls, the standard deviation of ln s over every step, and CV_ε, the coefficient of variation of s over the steps whose midpoint lies more than 1° from every branch point. The plain CV is not used along tracks, because the variance of the scale factor diverges at a branch point. A step's speed s is the scale factor at its midpoint on the sphere times its great-circle arc, so a step that crosses a cut counts like any other; only steps between consecutive samples count. The scale factor comes from its closed form, k ∝ ∏ chord(p, Aᵢ)^(−1/2) over the four branch points, which a test checks against the projection; both measures ignore a constant factor, so no projection is needed. The note scores a 24 h window, so that is the default window, and checks its values at steps up to 30 s; the panel says under the table that the figures are not comparable with the note while the held range is shorter than 24 h or the step is longer than 30 s.
 - The statistics are kept per chunk as count, mean and sum of squared deviations, of ln s and of s away from the branch points, and merged pairwise (Chan, Golub and LeVeque) over the chunks held. The speed table then needs no pass over the samples and keeps the precision that Σs² − n·mean² would lose.
 
+## Maps
+
+- A map is a value of type `Projection` (`geo/projection.ts`): the forward map of a point and of a polyline, the unit cell that fills the plane by translation, the transforms between the copies of the sphere inside it, outlines, branch points and the view to open on. The computation and the rendering take it as an argument and hold no constant of a particular map.
+- Every point has many images in the plane, and what is drawn at one is drawn at all: under each transform, at every translation by whole cells that brings it into the cell or the view (`cellShifts`). A map may therefore return any image of a point, inside the unit cell or not.
+
 ## The range held
 
 - **Extension:** the computed range is kept one period of the slowest satellite plus one chunk ahead of the clock (`aheadMs`, `extensionTarget`), so the faint track one revolution ahead is drawn even with the slider at its right end. Extension is automatic and follows the clock: the playback clock asks for it when it moves, so a paused clock asks for nothing, and playback stops at the end of the range held if the extension falls behind. The window field sets only the initial range.
@@ -54,7 +59,7 @@ The viewer draws satellite ground tracks on the Peirce quincuncial tiling (see `
 
 | path | what |
 |---|---|
-| `geo/` | Peirce projection, tile transforms and cut detection (`peirce.ts`), splitting polylines at cuts (`pieces.ts`), coastlines (`coast.ts`, from `data/`). DOM-free. |
+| `geo/` | What a map is to the rest of the app and the closed-form scale factor (`projection.ts`), the Peirce projection with its tile transforms and cut detection (`peirce.ts`), splitting polylines at cuts (`pieces.ts`), coastlines (`coast.ts`, from `data/`). DOM-free. |
 | `orbit/` | TLE parsing and SGP4 propagation to sub-satellite points. `sgp4-parity.test.ts` checks it against satellite.js 5. DOM-free. |
 | `track/` | Chunk assembly (`build.ts`), time marks, mergeable speed statistics, and the span of a track between two times. `build.bench.ts` times the worker's stages. DOM-free. |
 | `render/cell.ts` | Rendering the unit cell and appending chunks to it. |

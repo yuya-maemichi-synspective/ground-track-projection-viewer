@@ -1,4 +1,5 @@
 import type { SatRec } from "satellite.js";
+import { PEIRCE } from "./geo/peirce";
 import { periodMs, toSatRec } from "./orbit/propagate";
 import { parseTle, SAMPLE_TLE, type Tle } from "./orbit/tle";
 import { parseRfc3339 } from "./rfc3339";
@@ -131,7 +132,7 @@ export function createComputation({ sats, t0ms, hours, dt, markInterval }: DrawR
   let end = 0;
   const chunk = (range: [number, number]): DrawChunk => {
     end = range[1];
-    return { kind: "chunk", parts: recs.map((rec) => buildChunk(rec, w, range)) };
+    return { kind: "chunk", parts: recs.map((rec) => buildChunk(rec, PEIRCE, w, range)) };
   };
   return {
     *window() {

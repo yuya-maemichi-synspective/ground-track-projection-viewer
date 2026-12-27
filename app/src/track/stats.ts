@@ -1,4 +1,4 @@
-import { BRANCH_POINTS, logScale, toUnit, type Vec3 } from "../geo/peirce";
+import { logScale, toUnit, type Vec3 } from "../geo/projection";
 import type { Samples } from "../orbit/propagate";
 
 /** Count, mean and sum of squared deviations from the mean of some values; it merges without the values. */
@@ -36,12 +36,12 @@ function add({ n, mean, m2 }: Moments, x: number): Moments {
 }
 
 /**
- * The apparent speeds of the steps between consecutive samples, `dt` seconds apart; samples further apart, where
- * SGP4 failed in between, make no step. A step's speed is the projection's scale factor at its midpoint on the
+ * The apparent speeds, on the projection with these branch points, of the steps between consecutive samples, `dt`
+ * seconds apart; samples further apart, where SGP4 failed in between, make no step. A step's speed is the projection's scale factor at its midpoint on the
  * sphere times its arc, so a step that crosses a cut counts like any other. A step whose speed is not finite (a
  * midpoint on a branch point, or a repeated sample) is left out.
  */
-export function speedMoments({ points, t }: Samples, dt: number): SpeedMoments {
+export function speedMoments({ points, t }: Samples, dt: number, branchPoints: readonly Vec3[]): SpeedMoments {
   let logs = NONE;
   let far = NONE;
   const units = points.map(([lon, lat]) => toUnit(lon, lat));
@@ -53,11 +53,11 @@ export function speedMoments({ points, t }: Samples, dt: number): SpeedMoments {
     const norm = Math.hypot(...sum);
     const mid: Vec3 = [sum[0] / norm, sum[1] / norm, sum[2] / norm];
     const arc = 2 * Math.asin(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 2);
-    const ls = logScale(mid) + Math.log(arc);
+    const ls = logScale(mid, branchPoints) + Math.log(arc);
     if (!Number.isFinite(ls)) continue;
     logs = add(logs, ls);
     const nearest = Math.min(
-      ...BRANCH_POINTS.map((p) => (mid[0] - p[0]) ** 2 + (mid[1] - p[1]) ** 2 + (mid[2] - p[2]) ** 2),
+      ...branchPoints.map((p) => (mid[0] - p[0]) ** 2 + (mid[1] - p[1]) ** 2 + (mid[2] - p[2]) ** 2),
     );
     if (nearest > FAR_CHORD2) far = add(far, Math.exp(ls));
   }
@@ -87,6 +87,7 @@ export const speedStats = ({ logs, far }: SpeedMoments): SpeedStats => ({
 
 if (import.meta.vitest) {
   const { describe, expect, it } = import.meta.vitest;
+  const { branchPoints } = (await import("../geo/peirce")).PEIRCE;
   // Two steps of equal arc, one across the north pole and one along the equator at lon 45, with a gap between them
   // so the jump from one to the other is no step. ln k is −ln 2 at the pole and −½ ln 2 at (45°, 0°), so ln s
   // differs by ½ ln 2 between the two, and s by a factor √2.
@@ -94,7 +95,7 @@ if (import.meta.vitest) {
     points: [[0, 89.9], [180, 89.9], [44.9, 0], [45.1, 0]],
     t: [0, 10, 30, 40],
   };
-  const stats = (s: Samples) => speedStats(speedMoments(s, 10));
+  const stats = (s: Samples) => speedStats(speedMoments(s, 10, branchPoints));
 
   describe("speedMoments", () => {
     it("measures the dispersion of ln s over the steps", () => {
@@ -108,21 +109,21 @@ if (import.meta.vitest) {
     it("counts a step near a branch point in σ_ls only", () => {
       // The midpoint at (0.6°, 0°) lies within 1° of the branch point at lon 0.
       const near: Samples = { points: [...twoSteps.points, [0.5, 0], [0.7, 0]], t: [...twoSteps.t, 60, 70] };
-      const { logs, far } = speedMoments(near, 10);
+      const { logs, far } = speedMoments(near, 10, branchPoints);
       expect([logs.n, far.n]).toEqual([3, 2]);
     });
 
     it("counts a step that crosses a cut", () => {
       // Across the southern half-meridian at lon 90, a cut of the base square.
       const across: Samples = { points: [[89.9, -30], [90.1, -30]], t: [0, 10] };
-      expect(speedMoments(across, 10).logs.n).toBe(1);
+      expect(speedMoments(across, 10, branchPoints).logs.n).toBe(1);
     });
 
     it("counts every step of a fractional dt", () => {
       // The sample times k · 2.3 are not exactly 2.3 apart in floating point for most k.
       const points: Samples["points"] = Array.from({ length: 10 }, (_, k) => [10 + 0.1 * k, 20]);
       const t = Array.from({ length: 10 }, (_, k) => (k + 1000) * 2.3);
-      expect(speedMoments({ points, t }, 2.3).logs.n).toBe(9);
+      expect(speedMoments({ points, t }, 2.3, branchPoints).logs.n).toBe(9);
     });
 
     it("is zero at constant speed", () => {
@@ -140,7 +141,7 @@ if (import.meta.vitest) {
       t: [0, 10, 20, 30, 40, 50],
     };
     const part = (from: number, to: number) =>
-      speedMoments({ points: run.points.slice(from, to), t: run.t.slice(from, to) }, 10);
+      speedMoments({ points: run.points.slice(from, to), t: run.t.slice(from, to) }, 10, branchPoints);
 
     it("merges two runs that share a sample into the summary of both", () => {
       const merged = mergeMoments(part(0, 3), part(2, 6));

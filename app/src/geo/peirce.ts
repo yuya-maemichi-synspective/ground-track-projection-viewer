@@ -1,10 +1,6 @@
 import { geoPeirceQuincuncial } from "d3-geo-projection";
-
-/** A point in map units: the base square spans [-1, 1] in both axes. */
-export type Point = [number, number];
-
-/** An axis-aligned rectangle in map units. */
-export type Rect = { x0: number; x1: number; y0: number; y1: number };
+import { splitAtCuts } from "./pieces";
+import { toUnit, type Point, type Projection } from "./projection";
 
 const proj = geoPeirceQuincuncial().translate([0, 0]).scale(1);
 
@@ -39,28 +35,6 @@ export function tile(p: Point, a: number, b: number): Point {
 }
 
 /**
- * The unit cell: the 2×2 block of tiles that fills the plane by translation alone, with period 4 map units in
- * each axis.
- */
-export const CELL: Rect = { x0: -1, x1: 3, y0: -1, y1: 3 };
-
-/** The four tile transforms inside the unit cell; drawing the base square under each fills the cell. */
-export const TILE_TRANSFORMS: readonly ((p: Point) => Point)[] = [
-  (p) => tile(p, 0, 0),
-  (p) => tile(p, 1, 0),
-  (p) => tile(p, 0, 1),
-  (p) => tile(p, 1, 1),
-];
-
-/** Outlines of the four tiles of the unit cell, as polygons in map units. */
-export const TILE_OUTLINES: readonly (readonly Point[])[] = [
-  [[-1, -1], [1, -1], [1, 1], [-1, 1]],
-  [[1, -1], [3, -1], [3, 1], [1, 1]],
-  [[-1, 1], [1, 1], [1, 3], [-1, 3]],
-  [[1, 1], [3, 1], [3, 3], [1, 3]],
-];
-
-/**
  * Finds where the segment (lon0, lat0)–(lon1, lat1) crosses one of the given meridians, taking the shorter way
  * around. Segments spanning more than 90° of longitude are not treated as crossing. The latitude is interpolated
  * linearly in longitude.
@@ -93,31 +67,24 @@ export function crossesCut(lon0: number, lat0: number, lon1: number, lat1: numbe
   return c !== null && c.lat < 0;
 }
 
-/** A point on the unit sphere. */
-export type Vec3 = [number, number, number];
-
-/** The point at longitude `lon` and latitude `lat` (degrees) on the unit sphere. */
-export function toUnit(lon: number, lat: number): Vec3 {
-  const [l, p] = [(lon * Math.PI) / 180, (lat * Math.PI) / 180];
-  return [Math.cos(p) * Math.cos(l), Math.cos(p) * Math.sin(l), Math.sin(p)];
-}
-
-/** The four branch points of the base square: the equator at the edge meridians. */
-export const BRANCH_POINTS: readonly Vec3[] = EDGE_MERIDIANS.map((m) => toUnit(m, 0));
-
 /**
- * The natural logarithm of the projection's scale factor at `p`, up to an additive constant. The flat metric of a
- * sphere with four cone points of angle π makes the scale factor proportional to ∏ chord(p, Aᵢ)^(−1/2) over the
- * branch points Aᵢ, so ln k = −¼ Σ ln |p − Aᵢ|² + constant. Infinite at a branch point.
+ * Peirce quincuncial tiling. Its unit cell is the 2×2 block of tiles, with period 4 map units in each axis; a run
+ * stays inside the base square, ending where the line crosses a cut.
  */
-export function logScale(p: Vec3): number {
-  let sum = 0;
-  for (const a of BRANCH_POINTS) sum += Math.log((p[0] - a[0]) ** 2 + (p[1] - a[1]) ** 2 + (p[2] - a[2]) ** 2);
-  return -sum / 4;
-}
+export const PEIRCE: Projection = {
+  name: "Peirce quincuncial",
+  project: peirce,
+  runs: (line) => splitAtCuts(line, peirce, crossesCut),
+  cell: { x0: -1, x1: 3, y0: -1, y1: 3 },
+  transforms: [(p) => tile(p, 0, 0), (p) => tile(p, 1, 0), (p) => tile(p, 0, 1), (p) => tile(p, 1, 1)],
+  outlines: [[[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]]],
+  branchPoints: EDGE_MERIDIANS.map((m) => toUnit(m, 0)),
+  home: { center: [0, 0], side: 2 },
+};
 
 if (import.meta.vitest) {
   const { describe, expect, it } = import.meta.vitest;
+  const { logScale } = await import("./projection");
   const expectPoint = (p: readonly [number, number] | null, x: number, y: number, digits = 6) => {
     expect(p).not.toBeNull();
     expect(p![0]).toBeCloseTo(x, digits);
@@ -167,13 +134,14 @@ if (import.meta.vitest) {
     const points = [-60, -30, 0, 30, 60].flatMap((lat) => [20, 65, 110, 160, 200, 250, 335].map((lon) => [lon, lat]));
 
     it("matches the projection's scale factor up to a constant", () => {
-      const offsets = points.map(([lon, lat]) => measured(lon, lat) - logScale(toUnit(lon, lat)));
+      const offsets = points.map(([lon, lat]) => measured(lon, lat) - logScale(toUnit(lon, lat), PEIRCE.branchPoints));
       const spread = Math.max(...offsets) - Math.min(...offsets);
       expect(spread).toBeLessThan(1e-4);
     });
 
     it("grows without bound toward a branch point", () => {
-      expect(logScale(toUnit(0.001, 0))).toBeGreaterThan(logScale(toUnit(1, 0)) + 1);
+      const at = (lon: number) => logScale(toUnit(lon, 0), PEIRCE.branchPoints);
+      expect(at(0.001)).toBeGreaterThan(at(1) + 1);
     });
   });
 
@@ -188,7 +156,7 @@ if (import.meta.vitest) {
     });
 
     it("covers the 2x2 unit cell with four transforms", () => {
-      expect(TILE_TRANSFORMS.map((m) => m([0, 0]))).toEqual([
+      expect(PEIRCE.transforms.map((m) => m([0, 0]))).toEqual([
         [0, 0],
         [2, 0],
         [0, 2],
@@ -226,6 +194,13 @@ if (import.meta.vitest) {
 
     it("is false away from the edge meridians", () => {
       expect(crossesCut(40, -30, 50, -31)).toBe(false);
+    });
+  });
+
+  describe("PEIRCE.runs", () => {
+    it("ends a run at a cut", () => {
+      // Crosses the southern half of meridian 90, one of the four cuts.
+      expect(PEIRCE.runs([[88, -30], [89, -30], [91, -30], [92, -30]]).map((r) => r.first)).toEqual([0, 2]);
     });
   });
 }

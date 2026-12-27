@@ -1,4 +1,4 @@
-import type { LonLat } from "../geo/pieces";
+import type { LonLat } from "../geo/projection";
 import type { Samples } from "../orbit/propagate";
 
 /** A time mark: where the satellite is and when, in seconds from the window start as in {@link Samples}. */

@@ -1,6 +1,5 @@
 import type { SatRec } from "satellite.js";
-import { peirce, type Point } from "../geo/peirce";
-import { splitAtCutsIndexed, type LonLat } from "../geo/pieces";
+import type { LonLat, Point, Projection } from "../geo/projection";
 import { epochMs, inclinationDeg, propagate, subpoint, toSatRec } from "../orbit/propagate";
 import { parseTle, SAMPLE_TLE } from "../orbit/tle";
 import { timeMarks } from "./marks";
@@ -9,19 +8,19 @@ import { mergeMoments, NO_SPEEDS, speedMoments, speedStats, type SpeedMoments, t
 /** The grid chunks are cut on: start (Unix ms), step (seconds) and mark interval (seconds). */
 export type Window = { t0ms: number; dt: number; markInterval: number };
 
-/** A run of a track inside the base square, with the time (Unix ms) of each of its points. */
+/** A run of a track, continuous in the plane, with the time (Unix ms) of each of its points. */
 export type Piece = { points: Point[]; t: number[] };
 
-/** A time mark in base-square coordinates, with its time (Unix ms). */
+/** A time mark at one of its images in the plane, with its time (Unix ms). */
 export type Mark = { at: Point; t: number };
 
-/** One satellite's part of a chunk of the window, in base-square coordinates. */
+/** One satellite's part of a chunk of the window, in the map units of the projection it was built for. */
 export type TrackChunk = {
   /** Time (Unix ms) of the chunk's first step. */
   from: number;
   /** Time (Unix ms) of the chunk's last step, which is the first step of the next chunk. */
   to: number;
-  /** The chunk's samples split at cuts; each piece stays inside the base square. */
+  /** The images of the chunk's samples, as the projection's runs. */
   pieces: Piece[];
   /** Positions at equal time intervals from the window start, timed from `from` up to, not including, `to`. */
   marks: Mark[];
@@ -62,17 +61,17 @@ export function chunkRanges(w: Window, from: number, untilMs: number): [number, 
 /** Steps per chunk: CHUNK_SEC rounded to whole steps of dt seconds, at least one. */
 const chunkSteps = (dt: number): number => Math.max(1, Math.round(CHUNK_SEC / dt));
 
-/** Propagates one satellite over steps `from` to `to` of the window and assembles its part of that chunk. */
-export function buildChunk(rec: SatRec, w: Window, [from, to]: [number, number]): TrackChunk {
+/** Propagates one satellite over steps `from` to `to` of the window and assembles its part of that chunk on a map. */
+export function buildChunk(rec: SatRec, map: Projection, w: Window, [from, to]: [number, number]): TrackChunk {
   const samples = propagate(rec, w.t0ms, w.dt, from, to);
   const ms = (t: number) => w.t0ms + t * 1000;
-  const pieces = splitAtCutsIndexed(samples.points).map(({ points, first }) => ({
+  const pieces = map.runs(samples.points).map(({ points, first }) => ({
     points,
     t: points.map((_, i) => ms(samples.t[first + i])),
   }));
   const marks = samples.points.length
     ? timeMarks(samples, w.markInterval).flatMap(({ at: [lon, lat], t }) => {
-        const p = peirce(lon, lat);
+        const p = map.project(lon, lat);
         return p ? [{ at: p, t: ms(t) }] : [];
       })
     : [];
@@ -81,15 +80,15 @@ export function buildChunk(rec: SatRec, w: Window, [from, to]: [number, number])
     to: ms(to * w.dt),
     pieces,
     marks,
-    first: firstProjected(samples.points),
-    speeds: speedMoments(samples, w.dt),
+    first: firstProjected(map, samples.points),
+    speeds: speedMoments(samples, w.dt, map.branchPoints),
   };
 }
 
 /** Projection of the first of `points` that projects, or null if none does; the points after it are not projected. */
-function firstProjected(points: readonly LonLat[]): Point | null {
+function firstProjected(map: Projection, points: readonly LonLat[]): Point | null {
   for (const [lon, lat] of points) {
-    const p = peirce(lon, lat);
+    const p = map.project(lon, lat);
     if (p) return p;
   }
   return null;
@@ -114,17 +113,18 @@ export const newestEpochMs = (recs: readonly SatRec[]): number => Math.max(...re
 
 if (import.meta.vitest) {
   const { describe, expect, it } = import.meta.vitest;
+  const { PEIRCE } = await import("../geo/peirce");
   const recs = parseTle(SAMPLE_TLE).map((t) => toSatRec(t) as SatRec);
   const w: Window = { t0ms: newestEpochMs(recs), dt: 10, markInterval: 600 };
   // A 3 h window, cut as the computation cuts it.
   const ranges = (win: Window) => chunkRanges(win, 0, win.t0ms + 3 * 3600_000);
   const build = (rec: SatRec, win = w): Track => ({
     ...trackHead("x", rec),
-    chunks: ranges(win).map((r) => buildChunk(rec, win, r)),
+    chunks: ranges(win).map((r) => buildChunk(rec, PEIRCE, win, r)),
     trimmed: false,
   });
   // The same steps as one chunk, as they were computed before chunks.
-  const whole = (rec: SatRec, win = w) => buildChunk(rec, win, [0, ranges(win).at(-1)![1]]);
+  const whole = (rec: SatRec, win = w) => buildChunk(rec, PEIRCE, win, [0, ranges(win).at(-1)![1]]);
 
   describe("chunkRanges", () => {
     it("cuts 30 minutes of steps until the time is reached, sharing each boundary step", () => {
@@ -179,7 +179,7 @@ if (import.meta.vitest) {
     it("starts each chunk at its first sample that projects", () => {
       for (const c of build(recs[0]).chunks) {
         const [lon, lat] = subpoint(recs[0], c.from)!;
-        expect(c.first).toEqual(peirce(lon, lat));
+        expect(c.first).toEqual(PEIRCE.project(lon, lat));
       }
     });
 
@@ -195,7 +195,7 @@ if (import.meta.vitest) {
     it("scores the sun-synchronous sample as the technical note scores Peirce at that inclination", () => {
       // report.md §6.3: σ_ls 0.23 over 24 h for the SSO at 97.4°, at 10 s steps.
       const day = { ...w, dt: 10 };
-      const chunks = chunkRanges(day, 0, day.t0ms + 24 * 3600_000).map((r) => buildChunk(recs[0], day, r));
+      const chunks = chunkRanges(day, 0, day.t0ms + 24 * 3600_000).map((r) => buildChunk(recs[0], PEIRCE, day, r));
       expect(trackStats({ ...trackHead("x", recs[0]), chunks, trimmed: false }).sigmaLs).toBeCloseTo(0.23, 2);
     });
 

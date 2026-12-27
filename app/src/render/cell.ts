@@ -1,8 +1,14 @@
-import { CELL, TILE_OUTLINES, TILE_TRANSFORMS, type Point } from "../geo/peirce";
+import { boundsOf, cellShifts, type Point, type Projection, type Rect } from "../geo/projection";
 import { trackStart, type Track, type TrackChunk } from "../track/build";
 
 /** Colors read from the page's CSS custom properties. */
 export type Theme = { bg: string; paper: string; coast: string; frame: string };
+
+/**
+ * Device pixels per map unit along each axis. A rendered unit cell is a whole number of pixels on both sides, so
+ * unless the cell is a square the two differ, by less than a pixel over the cell.
+ */
+export type Scale = { x: number; y: number };
 
 /** A track with the color it is drawn in. */
 export type DrawnTrack = Track & { color: string };
@@ -36,100 +42,91 @@ export function readTheme(): Theme {
 export type CellTrack = { color: string; chunks: readonly TrackChunk[]; withStart: boolean };
 
 /**
- * Renders the unit cell (the 2×2 block of tiles) into `target` at `scale` device pixels per map unit: tile
- * outlines, coastlines, faded tracks and start squares, each drawn under the four tile transforms. Time marks are
- * left to the trail behind the clock. Pixel (0, 0) of the target is map point (CELL.x0, CELL.y1).
+ * Renders the unit cell of the map into `target` at `scale`: outlines, coastlines, faded tracks and start squares,
+ * at every image that reaches the cell. Time marks are left to the trail behind the clock. Pixel (0, 0) of the
+ * target is the cell's corner (x0, y1).
  */
 export function renderCell(
   target: HTMLCanvasElement,
-  scale: number,
+  map: Projection,
+  scale: Scale,
   dpr: number,
   theme: Theme,
   coast: readonly (readonly Point[])[],
   tracks: readonly DrawnTrack[],
 ): void {
-  renderCellBase(target, scale, dpr, theme, coast);
-  appendToCell(target, scale, dpr, theme, positionsOf(tracks, 0, Infinity));
+  renderCellBase(target, map, scale, dpr, theme, coast);
+  appendToCell(target, map, scale, dpr, theme, positionsOf(tracks, 0, Infinity));
 }
 
 /**
- * Renders the unit cell without tracks into `target` at `scale` device pixels per map unit: tile outlines and
- * coastlines under the four tile transforms. The tracks are then drawn with {@link appendToCell}.
+ * Renders the unit cell without tracks into `target` at `scale`: outlines and coastlines at every image that reaches
+ * the cell. The tracks are then drawn with {@link appendToCell}.
  */
 export function renderCellBase(
   target: HTMLCanvasElement,
-  scale: number,
+  map: Projection,
+  scale: Scale,
   dpr: number,
   theme: Theme,
   coast: readonly (readonly Point[])[],
 ): void {
-  const { x0, x1, y0, y1 } = CELL;
-  const w = Math.round((x1 - x0) * scale);
-  const h = Math.round((y1 - y0) * scale);
-  target.width = w;
-  target.height = h;
+  const { x0, x1, y0, y1 } = map.cell;
+  target.width = Math.round((x1 - x0) * scale.x);
+  target.height = Math.round((y1 - y0) * scale.y);
   const b = target.getContext("2d")!;
-  const toPx = pixelsOf(scale);
-
-  b.fillStyle = theme.bg;
-  b.fillRect(0, 0, w, h);
+  b.fillStyle = theme.paper;
+  b.fillRect(0, 0, target.width, target.height);
+  b.lineJoin = "round";
   b.strokeStyle = theme.frame;
   b.lineWidth = Math.max(1, dpr);
-  b.fillStyle = theme.paper;
-  for (const o of TILE_OUTLINES) {
-    b.beginPath();
-    o.forEach((q, i) => {
-      const [px, py] = toPx(q);
-      if (i) b.lineTo(px, py);
-      else b.moveTo(px, py);
-    });
-    b.closePath();
-    b.fill();
-    b.stroke();
-  }
-
-  b.lineJoin = "round";
+  for (const m of map.transforms) for (const line of map.outlines) polyline(b, map.cell, scale, line, m);
   b.strokeStyle = theme.coast;
   b.lineWidth = 0.8 * dpr;
-  for (const m of TILE_TRANSFORMS) for (const piece of coast) polyline(b, toPx, piece, m);
+  for (const m of map.transforms) for (const line of coast) polyline(b, map.cell, scale, line, m);
 }
 
 /**
- * Draws more of the tracks onto a unit cell that {@link renderCell} rendered at the same scale: the faded pieces
- * of the given chunks and the start squares still to be drawn, under the four tile transforms. Nothing already
- * drawn is redrawn. Overlapping faded lines blend by drawing order, so the chunks are drawn one position at a time
- * across the tracks: the cell then comes out the same however the chunks were split between calls.
+ * Draws more of the tracks onto a unit cell that {@link renderCell} rendered for the same map and scale: the faded
+ * pieces of the given chunks and the start squares still to be drawn, at every image that reaches the cell. Nothing
+ * already drawn is redrawn. Overlapping faded lines blend by drawing order, so the chunks are drawn one position at
+ * a time across the tracks: the cell then comes out the same however the chunks were split between calls.
  */
 export function appendToCell(
   target: HTMLCanvasElement,
-  scale: number,
+  map: Projection,
+  scale: Scale,
   dpr: number,
   theme: Theme,
   tracks: readonly CellTrack[],
 ): void {
   const b = target.getContext("2d")!;
-  const toPx = pixelsOf(scale);
+  const { cell } = map;
   b.lineJoin = "round";
   const starts = tracks.map((tr) => (tr.withStart ? tr.chunks.findIndex((c) => c.first) : -1));
   for (let k = 0; k < Math.max(0, ...tracks.map((tr) => tr.chunks.length)); k++)
-    for (const m of TILE_TRANSFORMS)
+    for (const m of map.transforms)
       tracks.forEach((tr, i) => {
         const c = tr.chunks[k];
         if (!c) return;
         b.strokeStyle = tr.color;
         b.lineWidth = TRACK_WIDTH * dpr;
         b.globalAlpha = FADED_ALPHA;
-        for (const piece of c.pieces) polyline(b, toPx, piece.points, m);
+        for (const piece of c.pieces) polyline(b, cell, scale, piece.points, m);
         b.globalAlpha = 1;
         if (starts[i] !== k || !c.first) return;
-        const [px, py] = toPx(m(c.first));
+        const start = m(c.first);
         b.fillStyle = tr.color;
         b.strokeStyle = theme.paper;
         b.lineWidth = 1.5 * dpr;
-        b.beginPath();
-        b.rect(px - 4.5 * dpr, py - 4.5 * dpr, 9 * dpr, 9 * dpr);
-        b.fill();
-        b.stroke();
+        // The square and its border reach at most 8 px from its center, along the diagonal.
+        for (const shift of cellShifts(boundsOf([start], (8 * dpr) / Math.min(scale.x, scale.y)), cell, cell)) {
+          const [px, py] = toPixel(cell, scale, start, shift);
+          b.beginPath();
+          b.rect(px - 4.5 * dpr, py - 4.5 * dpr, 9 * dpr, 9 * dpr);
+          b.fill();
+          b.stroke();
+        }
       });
 }
 
@@ -163,25 +160,30 @@ export function cellAdditions(prev: readonly DrawnTrack[], next: readonly DrawnT
   return added;
 }
 
-/** Map point to pixel of a unit cell rendered at `scale`; pixel (0, 0) is map point (CELL.x0, CELL.y1). */
-const pixelsOf =
-  (scale: number) =>
-  ([x, y]: Point): Point => [(x - CELL.x0) * scale, (CELL.y1 - y) * scale];
+/** The pixel, in a unit cell rendered at `scale`, of a map point translated by `shift`; (0, 0) is the corner (x0, y1). */
+const toPixel = (cell: Rect, scale: Scale, [x, y]: Point, [dx, dy]: Point): Point => [
+  (x + dx - cell.x0) * scale.x,
+  (cell.y1 - y - dy) * scale.y,
+];
 
-/** Strokes the polyline `pts`, transformed by `m`, in the current style. */
+/** Strokes the polyline `pts`, transformed by `m`, in the current style wherever it reaches the unit cell. */
 function polyline(
   b: CanvasRenderingContext2D,
-  toPx: (p: Point) => Point,
+  cell: Rect,
+  scale: Scale,
   pts: readonly Point[],
   m: (p: Point) => Point,
 ) {
-  b.beginPath();
-  pts.forEach((p, i) => {
-    const [px, py] = toPx(m(p));
-    if (i) b.lineTo(px, py);
-    else b.moveTo(px, py);
-  });
-  b.stroke();
+  const line = pts.map(m);
+  for (const shift of cellShifts(boundsOf(line, b.lineWidth / Math.min(scale.x, scale.y)), cell, cell)) {
+    b.beginPath();
+    line.forEach((p, i) => {
+      const [px, py] = toPixel(cell, scale, p, shift);
+      if (i) b.lineTo(px, py);
+      else b.moveTo(px, py);
+    });
+    b.stroke();
+  }
 }
 
 if (import.meta.vitest) {

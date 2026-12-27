@@ -1,5 +1,5 @@
-import { COAST_PIECES } from "../geo/coast";
-import { peirce, type Point } from "../geo/peirce";
+import { COASTLINE } from "../geo/coast";
+import type { Point, Projection } from "../geo/projection";
 import { periodMs, subpoint } from "../orbit/propagate";
 import { spanOf } from "../track/span";
 import {
@@ -10,6 +10,7 @@ import {
   renderCell,
   renderCellBase,
   type DrawnTrack,
+  type Scale,
   type Theme,
 } from "./cell";
 import { cellScale, clampPx, drawEmphasis, drawMap, drawPositions, initialPx, minPx, type View } from "./frame";
@@ -17,8 +18,8 @@ import { cellScale, clampPx, drawEmphasis, drawMap, drawPositions, initialPx, mi
 /** The imperative map: owns the canvas, the view, the rendered unit cell and the pointer interaction. */
 export type Scene = {
   /**
-   * Replaces the drawn tracks. When they only gain chunks, those are drawn onto the rendered unit cell; otherwise
-   * the cell is rendered again.
+   * Replaces the drawn tracks, which must have been built for the scene's map. When they only gain chunks, those are
+   * drawn onto the rendered unit cell; otherwise the cell is rendered again.
    */
   setTracks(tracks: readonly DrawnTrack[]): void;
   /** Sets the time (Unix ms) of the current-position markers, or hides them with null. */
@@ -31,30 +32,31 @@ export type Scene = {
 const REBUILD_SLICE_MS = 8;
 
 /**
- * Attaches the map to a full-window canvas. The unit cell is rendered again once per zoom, theme, device-pixel
- * ratio or new set of tracks, and grows as the tracks gain chunks; panning is a single pattern fill; the trail
- * behind the clock is drawn over it every frame, and current positions take one SGP4 evaluation per satellite per
+ * Attaches the map, in its home view, to a full-window canvas. The unit cell is rendered again once per zoom, theme,
+ * device-pixel ratio or new set of tracks, and grows as the tracks gain chunks; panning is a single pattern fill; the
+ * trail behind the clock is drawn over it every frame, and current positions take one SGP4 evaluation per satellite per
  * frame. A rebuild runs on a spare cell a few chunk positions per frame, while the old cell, stretched to the view,
  * stands in until the new one is done.
  */
-export function createScene(canvas: HTMLCanvasElement): Scene {
+export function createScene(canvas: HTMLCanvasElement, map: Projection): Scene {
   const ctx = canvas.getContext("2d")!;
+  const coast = COASTLINE.flatMap((line) => map.runs(line).map((r) => r.points));
   let cell = document.createElement("canvas");
   let spare = document.createElement("canvas");
-  const view: View = { x: 0, y: 0, px: 0 };
+  const view: View = { x: map.home.center[0], y: map.home.center[1], px: 0 };
   let tracks: readonly DrawnTrack[] = [];
   let timeMs: number | null = null;
   let pattern: CanvasPattern | null = null;
-  let patternScale = 0;
+  let patternScale: Scale = { x: 0, y: 0 };
   // The device-pixel ratio the pattern was rendered at; the pattern's period is in device pixels, so a pattern
   // from another ratio repeats at the wrong spacing, not only at the wrong sharpness.
   let patternDpr = 0;
   let theme: Theme = readTheme();
   // The rebuild in progress on the spare cell: its scale, ratio and theme, and the chunk positions drawn so far.
-  let rebuilding: { scale: number; dpr: number; theme: Theme; drawn: number } | null = null;
+  let rebuilding: { scale: Scale; dpr: number; theme: Theme; drawn: number } | null = null;
   let rebuildRaf = 0;
   const dpr = () => window.devicePixelRatio || 1;
-  const floor = () => minPx(Math.max(innerWidth, innerHeight));
+  const floor = () => minPx(innerWidth, innerHeight, map);
 
   // Starts rendering the cell again for the current view, tracks and theme, abandoning a rebuild in progress.
   // Without a cell to stand in, draw() renders it at once instead.
@@ -63,16 +65,17 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
     rebuildRaf = 0;
     rebuilding = null;
     if (!pattern) return;
-    const r = { dpr: dpr(), theme: readTheme(), drawn: 0, scale: 0 };
-    r.scale = cellScale(view.px * r.dpr);
-    renderCellBase(spare, r.scale, r.dpr, r.theme, COAST_PIECES);
+    const r = { dpr: dpr(), theme: readTheme(), drawn: 0, scale: cellScale(view.px * dpr(), map) };
+    renderCellBase(spare, map, r.scale, r.dpr, r.theme, coast);
     rebuilding = r;
     rebuildRaf = requestAnimationFrame(continueRebuild);
   };
   // Rebuilds the cell after a zoom, unless the zoom leaves the cell's scale as it is (at the cap on its size, or
   // with the zoom clamped), so a long zoom gesture there does not keep restarting it.
   const rescale = () => {
-    if (cellScale(view.px * dpr()) !== (rebuilding?.scale ?? patternScale)) rebuild();
+    const next = cellScale(view.px * dpr(), map);
+    const held = rebuilding?.scale ?? patternScale;
+    if (next.x !== held.x || next.y !== held.y) rebuild();
   };
   // Draws chunk positions onto the spare cell for up to a slice of a frame, and swaps it in once it holds them all.
   const continueRebuild = () => {
@@ -82,7 +85,7 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
     const start = performance.now();
     const positions = Math.max(0, ...tracks.map((tr) => tr.chunks.length));
     while (r.drawn < positions && performance.now() - start < REBUILD_SLICE_MS) {
-      appendToCell(spare, r.scale, r.dpr, r.theme, positionsOf(tracks, r.drawn, r.drawn + 1));
+      appendToCell(spare, map, r.scale, r.dpr, r.theme, positionsOf(tracks, r.drawn, r.drawn + 1));
       r.drawn++;
     }
     if (r.drawn < positions) {
@@ -102,25 +105,25 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
     if (!pattern) {
       theme = readTheme();
       patternDpr = dpr();
-      patternScale = cellScale(view.px * patternDpr);
-      renderCell(cell, patternScale, patternDpr, theme, COAST_PIECES, tracks);
+      patternScale = cellScale(view.px * patternDpr, map);
+      renderCell(cell, map, patternScale, patternDpr, theme, coast, tracks);
       pattern = ctx.createPattern(cell, "repeat")!;
     } else if ((rebuilding?.dpr ?? patternDpr) !== dpr()) rebuild();
-    drawMap(ctx, pattern, patternScale, view, dpr(), theme);
+    drawMap(ctx, map, pattern, patternScale, view, dpr(), theme);
     if (timeMs === null) return;
     const t = timeMs;
     const spans = tracks.map((tr) => {
       const from = t - periodMs(tr.rec);
       return { ...spanOf(tr.chunks, from, t), color: tr.color };
     });
-    drawEmphasis(ctx, spans, view, dpr());
+    drawEmphasis(ctx, map, spans, view, dpr());
     const positions: { p: Point; color: string }[] = [];
     for (const tr of tracks) {
       const sp = subpoint(tr.rec, timeMs);
-      const p = sp && peirce(sp[0], sp[1]);
+      const p = sp && map.project(sp[0], sp[1]);
       if (p) positions.push({ p, color: tr.color });
     }
-    drawPositions(ctx, positions, view, dpr(), theme);
+    drawPositions(ctx, map, positions, view, dpr(), theme);
   };
   let raf = 0;
   const drawSoon = () => {
@@ -137,7 +140,7 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
     canvas.style.width = `${innerWidth}px`;
     canvas.style.height = `${innerHeight}px`;
     // A larger window raises the zoom floor, so the zoom is clamped again.
-    view.px = clampPx(view.px || initialPx(Math.min(innerWidth, innerHeight)), floor());
+    view.px = clampPx(view.px || initialPx(Math.min(innerWidth, innerHeight), map), floor(), map);
     rescale();
     draw();
   };
@@ -160,7 +163,7 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
   };
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
-    view.px = clampPx(view.px * Math.exp(-e.deltaY * 0.0015), floor());
+    view.px = clampPx(view.px * Math.exp(-e.deltaY * 0.0015), floor(), map);
     rescale();
     draw();
   };
@@ -206,7 +209,7 @@ export function createScene(canvas: HTMLCanvasElement): Scene {
       if (rebuilding) {
         if (passed(rebuilding)) rebuild();
       } else if (added && pattern && patternDpr === dpr()) {
-        appendToCell(cell, patternScale, patternDpr, theme, added);
+        appendToCell(cell, map, patternScale, patternDpr, theme, added);
         // A pattern holds a copy of the cell as it was, so it is made again.
         pattern = ctx.createPattern(cell, "repeat")!;
       } else rebuild();

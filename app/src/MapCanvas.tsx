@@ -1,4 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
+import { PEIRCE } from "./geo/peirce";
 import type { DrawnTrack } from "./render/cell";
 import { createScene, type Scene } from "./render/scene";
 
@@ -14,7 +15,7 @@ export function MapCanvas({ tracks, ref }: { tracks: readonly DrawnTrack[]; ref?
   const sceneRef = useRef<Scene | null>(null);
 
   useEffect(() => {
-    const scene = createScene(canvasRef.current!);
+    const scene = createScene(canvasRef.current!, PEIRCE);
     sceneRef.current = scene;
     return () => {
       scene.dispose();

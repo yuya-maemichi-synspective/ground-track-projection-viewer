@@ -1,5 +1,5 @@
 import { eciToGeodetic, gstime, propagate as sgp4, twoline2satrec, type SatRec } from "satellite.js";
-import type { LonLat } from "../geo/pieces";
+import type { LonLat } from "../geo/projection";
 import { parseTle, SAMPLE_TLE, type Tle } from "./tle";
 
 /** Sub-satellite points sampled at uniform steps; t is seconds from the start of the window. */
