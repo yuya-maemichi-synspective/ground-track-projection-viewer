@@ -1,6 +1,6 @@
 # Architecture
 
-The viewer draws satellite ground tracks on a conformal map that tiles the plane: Peirce quincuncial (see `../../handoff.md`) or Lee's tetrahedral map in an oblique aspect (`../../report.md` §7.2). A worker computes the tracks in chunks of time and keeps computing ahead of the clock. The UI thread draws them onto a cached unit cell and animates the current positions. The design choices below rest on the measurements in [measurements.md](measurements.md); open work and known limits are in [backlog.md](backlog.md).
+The viewer draws satellite ground tracks on a conformal map that tiles the plane: Lee's tetrahedral map in an oblique aspect (`../../report.md` §7.2) or Peirce quincuncial (see `../../README.md`). A worker computes the tracks in chunks of time and keeps computing ahead of the clock. The UI thread draws them onto a cached unit cell and animates the current positions. The design choices below rest on the measurements in [measurements.md](measurements.md); open work and known limits are in [backlog.md](backlog.md).
 
 ## Threads
 
