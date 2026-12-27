@@ -15,6 +15,18 @@ Which world-map projection draws satellite ground tracks as continuous curves th
 
 `report.md` is developed in a separate archive and copied here. The supplements and programs it cites (`notes/`, `numerics/`, `formalization/`) are in that archive, and what it says about the application, such as Peirce being the map deployed, describes the date of the note.
 
+## Running the viewer
+
+The application needs Node.js and npm:
+
+```sh
+cd app
+npm install
+npm run dev
+```
+
+It opens with three synthetic orbits. Paste two-line element sets to draw real satellites.
+
 ## Goal
 
 Render satellite ground tracks on a world map such that:
@@ -52,6 +64,11 @@ Both maps fill the window with a repeating tiling that pans freely in both axes.
 - **`app/`** — the viewer application (Vite, TypeScript, React). It computes only from pasted TLEs and fetches nothing at run time. Its design is in `app/docs/architecture.md`, dated measurements in `app/docs/measurements.md`, deferred work and known limits in `app/docs/backlog.md`.
 - **`viewer.html`, `viewer-kavrayskiy7.html`** — single-file viewers, frozen. `viewer.html` draws Peirce quincuncial and is the reference the application was checked against; `viewer-kavrayskiy7.html` is the only viewer on Kavrayskiy VII.
 - **`proto/`** — a Python prototype (numpy, pyproj/PROJ, skyfield, matplotlib; Natural Earth 110m coastline) covering the pseudocylindrical family, the conformal candidates, the inclination sweep, the scale-factor statistics, the cone-point search and Peirce rendering. It is exploration code, written so each script reads on its own. It predates the metrics of `report.md` §2.1: its scores are the CV and the max/min ratio of apparent speed, on elements of 2026-10-15 for eleven satellites.
+
+## Data sources
+
+- Coastlines: Natural Earth 110m, in the public domain.
+- Orbital elements of the case study, in `proto/conformal/STRIX_2026-10-15.json`: CelesTrak.
 
 ## Open items
 
