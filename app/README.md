@@ -16,6 +16,8 @@ npm run lint     # lint (oxlint)
 
 Unit tests sit at the bottom of the source files in `if (import.meta.vitest)` blocks; tests that need extra dependencies or fixtures are separate `*.test.ts` files, and benchmarks are `*.bench.ts` files.
 
+`../.github/workflows/pages.yml` lints, tests and builds the viewer and deploys it to GitHub Pages. It is started by hand from the Actions tab, and needs Pages enabled with GitHub Actions as its source.
+
 Documentation:
 
 - [docs/architecture.md](docs/architecture.md): threads, messages, chunks, rendering, the React boundary and the source layout.
