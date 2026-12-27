@@ -193,7 +193,7 @@ if (import.meta.vitest) {
     });
 
     it("scores the sun-synchronous sample as the technical note scores Peirce at that inclination", () => {
-      // report.md §4.4: σ_ls 0.23 over 24 h for the SSO at 97.4°, at 10 s steps.
+      // report.md §6.3: σ_ls 0.23 over 24 h for the SSO at 97.4°, at 10 s steps.
       const day = { ...w, dt: 10 };
       const chunks = chunkRanges(day, 0, day.t0ms + 24 * 3600_000).map((r) => buildChunk(recs[0], day, r));
       expect(trackStats({ ...trackHead("x", recs[0]), chunks, trimmed: false }).sigmaLs).toBeCloseTo(0.23, 2);
