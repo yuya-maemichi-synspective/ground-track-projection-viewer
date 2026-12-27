@@ -62,7 +62,7 @@ Both maps fill the window with a repeating tiling that pans freely in both axes.
 ## Application and prototypes
 
 - **`app/`** — the viewer application (Vite, TypeScript, React). It computes only from pasted TLEs and fetches nothing at run time. Its design is in `app/docs/architecture.md`, dated measurements in `app/docs/measurements.md`, deferred work and known limits in `app/docs/backlog.md`.
-- **`viewer.html`, `viewer-kavrayskiy7.html`** — single-file viewers, frozen. `viewer.html` draws Peirce quincuncial and is the reference the application was checked against; `viewer-kavrayskiy7.html` is the only viewer on Kavrayskiy VII.
+- **`proto/viewers/peirce.html`, `proto/viewers/kavrayskiy7.html`** — single-file viewers, frozen. `proto/viewers/peirce.html` draws Peirce quincuncial and is the reference the application was checked against; `proto/viewers/kavrayskiy7.html` is the only viewer on Kavrayskiy VII.
 - **`proto/`** — a Python prototype (numpy, pyproj/PROJ, skyfield, matplotlib; Natural Earth 110m coastline) covering the pseudocylindrical family, the conformal candidates, the inclination sweep, the scale-factor statistics, the cone-point search and Peirce rendering. It is exploration code, written so each script reads on its own. It predates the metrics of `report.md` §2.1: its scores are the CV and the max/min ratio of apparent speed, on elements of 2026-10-15 for eleven satellites.
 
 ## Data sources
@@ -75,7 +75,7 @@ Both maps fill the window with a repeating tiling that pans freely in both axes.
 - A control for the orientation of either map, or another default. On Peirce's map the choice is one of presentation: over 24 h and for inclinations of 15° and above, σ_ls changes by at most 0.004 across nodes (`report.md` §2.2). On oblique Lee it also moves the cone points relative to land.
 - AuthaGraph (deferred): a tetrahedral net, so it tiles the plane like Lee, but nearly equal-area rather than conformal, so the dispersion of the scale factor does not apply and apparent speed must be measured by propagation. No published formula; only third-party approximations (Kunimune). Expected to be no better than Lee because an equal-area map cannot be isotropic; unmeasured.
 - Further classes, if any: non-conformal compromise projections, Eisenlohr (conformal, no singular point, lowest scale range among such maps; expected to behave like August).
-- Horizontal scrolling for Kavrayskiy VII in `viewer-kavrayskiy7.html`: the viewer shows a single map with tracks split at the antimeridian. An east–west repeating view is implemented in its rendering path and switched off, because following a track across copies reads as a leap. Candidate designs: a wrap that keeps one copy visible and re-centers when the user drags past half a map width, or a continuous repeat with a stronger visual boundary between copies.
+- Horizontal scrolling for Kavrayskiy VII in `proto/viewers/kavrayskiy7.html`: the viewer shows a single map with tracks split at the antimeridian. An east–west repeating view is implemented in its rendering path and switched off, because following a track across copies reads as a leap. Candidate designs: a wrap that keeps one copy visible and re-centers when the user drags past half a map width, or a continuous repeat with a stronger visual boundary between copies.
 
 ## Glossary
 

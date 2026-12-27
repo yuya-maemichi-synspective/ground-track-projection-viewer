@@ -1,4 +1,4 @@
-// The SPA uses satellite.js 7 while the frozen reference viewer (viewer.html) uses satellite.js 5; this pins that
+// The SPA uses satellite.js 7 while the frozen reference viewer (proto/viewers/peirce.html) uses satellite.js 5; this pins that
 // the upgrade does not move the sub-satellite points.
 import * as v5 from "satellite5";
 import { describe, expect, it } from "vitest";
