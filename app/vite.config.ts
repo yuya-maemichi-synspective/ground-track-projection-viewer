@@ -12,4 +12,6 @@ export default defineConfig({
   // satellite.js 7 re-exports its WASM build from the package entry, and that build spawns module workers with
   // top-level await, which the default iife worker format cannot express. The viewer itself uses only the JS SGP4.
   worker: { format: 'es' },
+  // The licenses of the bundled libraries require their notices to accompany every copy of the build.
+  build: { license: { fileName: 'licenses.md' } },
 })

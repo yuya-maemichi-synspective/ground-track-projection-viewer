@@ -70,6 +70,14 @@ Both maps fill the window with a repeating tiling that pans freely in both axes.
 - Coastlines: Natural Earth 110m, in the public domain.
 - Orbital elements of the prototype's fleet, in `proto/conformal/fleet.json`: CelesTrak, Orbit Mean-Elements Messages of 2026-10-15. The satellites are identified in the file by name and catalog number; `https://celestrak.org/NORAD/elements/gp.php?NAME=STRIX&FORMAT=JSON` returns their current elements.
 
+## License
+
+Everything here except `report.md` is under the GNU Affero General Public License, version 3 or later; the text is in `LICENSE`.
+
+`report.md` is a copy of a paper that is published separately. The AGPL does not cover it, and this repository grants no license to it.
+
+The Natural Earth coastlines stay in the public domain, and the libraries bundled into a build of the application keep their own licenses, which the build lists in `licenses.md`.
+
 ## Open items
 
 - A control for the orientation of either map, or another default. On Peirce's map the choice is one of presentation: over 24 h and for inclinations of 15° and above, σ_ls changes by at most 0.004 across nodes (`report.md` §2.2). On oblique Lee it also moves the cone points relative to land.
