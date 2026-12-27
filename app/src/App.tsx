@@ -11,13 +11,14 @@ import {
   type DrawRequest,
 } from "./draw";
 import { createDrawClient, type DrawClient } from "./drawClient";
+import { MAPS, type MapId } from "./geo/maps";
 import { MapCanvas, type MapHandle } from "./MapCanvas";
 import { Panel } from "./Panel";
 import { Playback } from "./Playback";
 import { hasPoints } from "./track/build";
 
-// The step, in seconds, of the request the drawing was computed for.
-type Drawn = Drawing & { id: number; dt: number };
+// The map and the step, in seconds, of the request the drawing was computed for.
+type Drawn = Drawing & { id: number; map: MapId; dt: number };
 
 /** How long input must pause before the tracks are redrawn, in ms. */
 const REDRAW_DELAY_MS = 300;
@@ -71,7 +72,12 @@ export default function App() {
           if (extension.current?.id !== id) extension.current = { id, aheadMs: ahead, askedMs: 0 };
           // Not a transition: one started while this async action is pending would be committed with the action,
           // at its end, so no chunk would show before the last.
-          setDrawn((prev) => ({ ...appendChunk(prev?.id === id ? prev : opened, part), id, dt: request.dt }));
+          setDrawn((prev) => ({
+            ...appendChunk(prev?.id === id ? prev : opened, part),
+            id,
+            map: request.map,
+            dt: request.dt,
+          }));
         });
         if (!end) return;
         startTransition(() => setStatus(end.status));
@@ -117,7 +123,8 @@ export default function App() {
 
   return (
     <>
-      <MapCanvas ref={map} tracks={shown} />
+      {/* The map of the drawing, not of the form: until a drawing's first chunk arrives, the map before it stays. */}
+      <MapCanvas ref={map} map={MAPS[drawn?.map ?? INITIAL_FORM.map]} tracks={shown} />
       <Panel
         form={form}
         onChange={setForm}

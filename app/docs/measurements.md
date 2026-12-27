@@ -42,3 +42,9 @@ The speed measures of the technical note of 2026-12-03 (σ_ls and CV_ε) in plac
 
 - `buildChunk` took 1.34 s for all chunks, against 1.22 s before: the scale factor and arc of every step cost 0.12 s. `propagate`, the split and the structured clone changed by less than 4%.
 - Over 24 h at 10 s steps, the three sample satellites scored σ_ls 0.232 (97.4°), 0.215 (51.6°) and 0.198 (30.0°), against 0.23 at 82.6° effective inclination, 0.21–0.22 between 45° and 55°, and 0.20 at 30° for Peirce in the note's §4.4.
+
+The oblique Lee map beside Peirce, 2026-12-27, `npm run bench` in Node 26 at the same 48 h × 1 s:
+
+- Projecting and unfolding every sample on the oblique Lee map took 0.14 s, against 0.37 s for projecting and splitting on Peirce with d3.
+- The projection agreed with the note's Python module within 3e-13 at 20 000 random points and within 7e-13 along an unfolded track of 24 h at 10 s steps.
+- For the twelve satellites of the note (elements of 2026-12-07), over 24 h at 10 s steps from each satellite's epoch, σ_ls was 0.175 in the mean and 0.196 at most on oblique Lee, and 0.211 and 0.234 on Peirce: the note's §7.2 has the same values. The app starts every satellite at the newest epoch instead, which gives 0.177 and 0.200, and 0.213 and 0.234.

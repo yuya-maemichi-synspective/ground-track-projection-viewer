@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { INPUT_RANGES, NOTE_WINDOW_HOURS, type DrawForm } from "./draw";
+import { MAPS, type MapId } from "./geo/maps";
 import type { DrawnTrack } from "./render/cell";
 import { trackStats } from "./track/build";
 
@@ -7,7 +8,7 @@ import { trackStats } from "./track/build";
 const NOTE_MAX_STEP_S = 30;
 
 /**
- * The control panel: TLE and window inputs, status, the playback slot and the per-satellite table. It can be
+ * The control panel: map, TLE and window inputs, status, the playback slot and the per-satellite table. It can be
  * collapsed to its toggle button.
  */
 export function Panel({
@@ -43,8 +44,16 @@ export function Panel({
       <button id="toggle" type="button" aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
         {collapsed ? "Show controls" : "Hide controls"}
       </button>
-      <h1>Ground tracks, Peirce quincuncial tiling</h1>
+      <h1>Ground tracks</h1>
       <p className="lead">Paste TLEs. Drag the map; it repeats without a seam, so no track is ever cut.</p>
+      <label htmlFor="projection">Map projection</label>
+      <select id="projection" {...field("map")}>
+        {(Object.keys(MAPS) as MapId[]).map((id) => (
+          <option key={id} value={id}>
+            {MAPS[id].name}
+          </option>
+        ))}
+      </select>
       <label htmlFor="tle">Two-line elements (name line optional)</label>
       <textarea id="tle" spellCheck={false} {...field("tle")} />
       <label htmlFor="start">Start, RFC 3339 (blank = newest TLE epoch)</label>

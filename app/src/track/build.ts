@@ -113,6 +113,7 @@ export const newestEpochMs = (recs: readonly SatRec[]): number => Math.max(...re
 
 if (import.meta.vitest) {
   const { describe, expect, it } = import.meta.vitest;
+  const { OBLIQUE_LEE } = await import("../geo/lee");
   const { PEIRCE } = await import("../geo/peirce");
   const recs = parseTle(SAMPLE_TLE).map((t) => toSatRec(t) as SatRec);
   const w: Window = { t0ms: newestEpochMs(recs), dt: 10, markInterval: 600 };
@@ -197,6 +198,13 @@ if (import.meta.vitest) {
       const day = { ...w, dt: 10 };
       const chunks = chunkRanges(day, 0, day.t0ms + 24 * 3600_000).map((r) => buildChunk(recs[0], PEIRCE, day, r));
       expect(trackStats({ ...trackHead("x", recs[0]), chunks, trimmed: false }).sigmaLs).toBeCloseTo(0.23, 2);
+    });
+
+    it("scores the same orbit lower on the oblique Lee map, as the technical note does", () => {
+      // report.md §7.2, by inclination: 0.19 at 82.6° effective inclination (SSO at 97.4°) for the regular member.
+      const day = { ...w, dt: 10 };
+      const chunks = chunkRanges(day, 0, day.t0ms + 24 * 3600_000).map((r) => buildChunk(recs[0], OBLIQUE_LEE, day, r));
+      expect(trackStats({ ...trackHead("x", recs[0]), chunks, trimmed: false }).sigmaLs).toBeCloseTo(0.19, 2);
     });
 
     it("counts every step of the whole window once in the merged speeds", () => {

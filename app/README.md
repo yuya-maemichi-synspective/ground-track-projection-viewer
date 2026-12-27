@@ -1,6 +1,6 @@
 # Ground-track viewer (SPA)
 
-Single-page viewer for satellite ground tracks on the Peirce quincuncial tiling. It is a port of `../viewer.html` to Vite, TypeScript and React; the projection, tiling rules and metrics are those of `../handoff.md`.
+Single-page viewer for satellite ground tracks on two conformal maps that tile the plane: Peirce quincuncial and Lee's tetrahedral map in an oblique aspect. It began as a port of `../viewer.html` to Vite, TypeScript and React. The Peirce projection and its tiling rules are those of `../handoff.md`; the oblique Lee map and the metrics are those of `../report.md`.
 
 Developed with Node 26.13.1 and npm 11.20.0; run the commands from this directory.
 

@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
-import { PEIRCE } from "./geo/peirce";
+import type { Projection } from "./geo/projection";
 import type { DrawnTrack } from "./render/cell";
 import { createScene, type Scene } from "./render/scene";
 
@@ -8,22 +8,32 @@ export type MapHandle = { showTime(ms: number | null): void };
 
 /**
  * The full-window map canvas. The canvas, its view and its event handling live in a Scene outside React; React
- * only hands it the tracks.
+ * only hands it the map and the tracks, which must have been built for that map. Another map gets another Scene, which
+ * opens on that map's home view.
  */
-export function MapCanvas({ tracks, ref }: { tracks: readonly DrawnTrack[]; ref?: Ref<MapHandle> }) {
+export function MapCanvas({
+  map,
+  tracks,
+  ref,
+}: {
+  map: Projection;
+  tracks: readonly DrawnTrack[];
+  ref?: Ref<MapHandle>;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<Scene | null>(null);
 
   useEffect(() => {
-    const scene = createScene(canvasRef.current!, PEIRCE);
+    const scene = createScene(canvasRef.current!, map);
     sceneRef.current = scene;
     return () => {
       scene.dispose();
       sceneRef.current = null;
     };
-  }, []);
+  }, [map]);
 
-  useEffect(() => sceneRef.current?.setTracks(tracks), [tracks]);
+  // Also for a new map, whose Scene starts without tracks.
+  useEffect(() => sceneRef.current?.setTracks(tracks), [map, tracks]);
 
   useImperativeHandle(ref, () => ({ showTime: (ms) => sceneRef.current?.setTime(ms) }), []);
 

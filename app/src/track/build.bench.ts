@@ -1,5 +1,5 @@
 import { test } from "vitest";
-import { PEIRCE } from "../geo/peirce";
+import { MAPS } from "../geo/maps";
 import { epochMs, propagate, toSatRec } from "../orbit/propagate";
 import { parseTle, SAMPLE_TLE } from "../orbit/tle";
 import { buildChunk, chunkRanges, type Window } from "./build";
@@ -17,16 +17,19 @@ const ranges = chunkRanges(w, 0, w.t0ms + 48 * 3600_000);
 
 test("worker, 48 h × 1 s, three satellites", async ({ bench }) => {
   const samples = ranges.flatMap(([from, to]) => recs.map((rec) => propagate(rec, w.t0ms, w.dt, from, to)));
-  const parts = ranges.map((range) => recs.map((rec) => buildChunk(rec, PEIRCE, w, range)));
+  const parts = ranges.map((range) => recs.map((rec) => buildChunk(rec, MAPS.peirce, w, range)));
   await bench.compare(
     bench("propagate (SGP4 and geodetic)", () => {
       for (const [from, to] of ranges) for (const rec of recs) propagate(rec, w.t0ms, w.dt, from, to);
     }),
-    bench("runs (projection and cuts)", () => {
-      for (const s of samples) PEIRCE.runs(s.points);
+    bench("runs, Peirce (projection and cuts)", () => {
+      for (const s of samples) MAPS.peirce.runs(s.points);
     }),
-    bench("buildChunk (all of a chunk)", () => {
-      for (const range of ranges) for (const rec of recs) buildChunk(rec, PEIRCE, w, range);
+    bench("runs, oblique Lee (projection and unfolding)", () => {
+      for (const s of samples) MAPS.lee.runs(s.points);
+    }),
+    bench("buildChunk, Peirce (all of a chunk)", () => {
+      for (const range of ranges) for (const rec of recs) buildChunk(rec, MAPS.peirce, w, range);
     }),
     bench("structuredClone (posting the chunks)", () => {
       for (const p of parts) structuredClone(p);

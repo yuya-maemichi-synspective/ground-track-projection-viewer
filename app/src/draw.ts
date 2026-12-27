@@ -1,5 +1,5 @@
 import type { SatRec } from "satellite.js";
-import { PEIRCE } from "./geo/peirce";
+import { MAPS, type MapId } from "./geo/maps";
 import { periodMs, toSatRec } from "./orbit/propagate";
 import { parseTle, SAMPLE_TLE, type Tle } from "./orbit/tle";
 import { parseRfc3339 } from "./rfc3339";
@@ -15,14 +15,22 @@ import {
   type Window,
 } from "./track/build";
 
-/** The panel's inputs, as typed. */
-export type DrawForm = { tle: string; start: string; hours: string; dt: string; markMinutes: string };
+/** The panel's inputs, as typed, and the map chosen. */
+export type DrawForm = { map: MapId; tle: string; start: string; hours: string; dt: string; markMinutes: string };
 
 /**
- * A validated drawing request: readable element sets, the window start (Unix ms), its length (hours), the
- * step (seconds) and the mark interval (seconds). It holds only plain data so it can be posted to a worker.
+ * A validated drawing request: the map to draw on, readable element sets, the window start (Unix ms), its length
+ * (hours), the step (seconds) and the mark interval (seconds). It holds only plain data so it can be posted to a
+ * worker.
  */
-export type DrawRequest = { sats: Tle[]; t0ms: number; hours: number; dt: number; markInterval: number };
+export type DrawRequest = {
+  map: MapId;
+  sats: Tle[];
+  t0ms: number;
+  hours: number;
+  dt: number;
+  markInterval: number;
+};
 
 /** What reading the panel's inputs produced: a request, or a message saying why the input could not be read. */
 export type ReadResult = { ok: true; request: DrawRequest } | { ok: false; status: string };
@@ -73,6 +81,7 @@ export const NOTE_WINDOW_HOURS = 24;
 
 /** The panel's initial inputs. */
 export const INITIAL_FORM: DrawForm = {
+  map: "lee",
   tle: SAMPLE_TLE,
   start: "",
   hours: String(NOTE_WINDOW_HOURS),
@@ -118,21 +127,21 @@ export function readForm(form: DrawForm): ReadResult {
   const t0ms = startText ? parseRfc3339(startText) : newestEpochMs(recs);
   if (t0ms === null)
     return { ok: false, status: "Start time not understood. Use an RFC 3339 date-time, e.g. 2026-10-15T00:00:00Z." };
-  return { ok: true, request: { sats, t0ms, hours, dt, markInterval } };
+  return { ok: true, request: { map: form.map, sats, t0ms, hours, dt, markInterval } };
 }
 
 /**
  * Propagates every satellite of a validated request chunk by chunk, yielding the messages a worker posts. A
  * satellite with no point that propagated and projected over the window is named in the status.
  */
-export function createComputation({ sats, t0ms, hours, dt, markInterval }: DrawRequest): Computation {
+export function createComputation({ map, sats, t0ms, hours, dt, markInterval }: DrawRequest): Computation {
   const w: Window = { t0ms, dt, markInterval };
   const recs = sats.map((sat) => toSatRec(sat) as SatRec);
   // The step where the computed range ends.
   let end = 0;
   const chunk = (range: [number, number]): DrawChunk => {
     end = range[1];
-    return { kind: "chunk", parts: recs.map((rec) => buildChunk(rec, PEIRCE, w, range)) };
+    return { kind: "chunk", parts: recs.map((rec) => buildChunk(rec, MAPS[map], w, range)) };
   };
   return {
     *window() {
@@ -215,6 +224,7 @@ export const aheadMs = (tracks: readonly TrackHead[]): number =>
 
 if (import.meta.vitest) {
   const { describe, expect, it } = import.meta.vitest;
+  const { subpoint } = await import("./orbit/propagate");
   const { hasPoints } = await import("./track/build");
   const { NO_SPEEDS } = await import("./track/stats");
   // The sample cut to 3 h, which keeps the chunk counts small.
@@ -282,6 +292,13 @@ if (import.meta.vitest) {
       expect(d.tracks.map((t) => t.color)).toEqual(TRACK_COLORS.slice(0, 3));
       expect(d.untilMs - d.fromMs).toBe(86400_000);
       expect(d.status).toMatch(/^3 tracks from 2025-11-21T00:00:00Z, 24 h at 10 s steps\./);
+    });
+
+    it("draws on the map the form names", () => {
+      const first = (map: MapId) => draw({ ...INITIAL_FORM, map, hours: "0.5" })!.tracks[0].chunks[0].first;
+      const [lon, lat] = subpoint(toSatRec(sample.sats[0]) as SatRec, sample.t0ms)!;
+      expect(first("peirce")).toEqual(MAPS.peirce.project(lon, lat));
+      expect(first("lee")).toEqual(MAPS.lee.project(lon, lat));
     });
 
     it("draws nothing, rather than failing, when no satellite propagates", () => {

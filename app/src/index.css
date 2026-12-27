@@ -29,6 +29,7 @@ input[type=text]{width:100%;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;
 #slider{width:100%;margin:12px 0 6px}
 .row.pb{align-items:center}
 .row.pb>*{flex:0 0 auto}
+#projection{width:100%}
 button.small{margin:0;padding:5px 12px}
 select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:5px 8px}
 #clock{color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums;margin-left:auto}
