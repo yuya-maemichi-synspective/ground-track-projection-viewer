@@ -1,4 +1,4 @@
-# Ground-track map projection
+# Ground-track projection viewer
 
 Which world-map projection draws satellite ground tracks as continuous curves that move at a uniform apparent speed, for a fleet of low-Earth-orbit satellites. This repository holds the technical note, the viewer application, two frozen single-file viewers and a Python prototype.
 
@@ -68,7 +68,7 @@ Both maps fill the window with a repeating tiling that pans freely in both axes.
 ## Data sources
 
 - Coastlines: Natural Earth 110m, in the public domain.
-- Orbital elements of the case study, in `proto/conformal/STRIX_2026-10-15.json`: CelesTrak.
+- Orbital elements of the prototype's fleet, in `proto/conformal/fleet.json`: CelesTrak, Orbit Mean-Elements Messages of 2026-10-15. The satellites are identified in the file by name and catalog number; `https://celestrak.org/NORAD/elements/gp.php?NAME=STRIX&FORMAT=JSON` returns their current elements.
 
 ## Open items
 
