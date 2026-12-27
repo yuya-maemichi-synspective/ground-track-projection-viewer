@@ -1,7 +1,8 @@
 name: Deploy the viewer to GitHub Pages
 
 on:
-  # Manual only: a run fails at "Read the Pages URL" until Pages is enabled with GitHub Actions as its source.
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:

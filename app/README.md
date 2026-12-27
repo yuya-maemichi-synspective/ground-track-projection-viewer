@@ -16,7 +16,7 @@ npm run lint     # lint (oxlint)
 
 Unit tests sit at the bottom of the source files in `if (import.meta.vitest)` blocks; tests that need extra dependencies or fixtures are separate `*.test.ts` files, and benchmarks are `*.bench.ts` files.
 
-`../.github/workflows/pages.yml` lints, tests and builds the viewer and deploys it to GitHub Pages. It is started by hand from the Actions tab, and needs Pages enabled with GitHub Actions as its source.
+`../.github/workflows/pages.yml` lints, tests and builds the viewer and deploys it to <https://yuya-maemichi-synspective.github.io/ground-track-projection-viewer/> on every push to `main`. It can also be started by hand from the Actions tab.
 
 Documentation:
 
