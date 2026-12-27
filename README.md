@@ -2,6 +2,8 @@
 
 Which world-map projection draws satellite ground tracks as continuous curves that move at a uniform apparent speed, for a fleet of low-Earth-orbit satellites. This repository holds the technical note, the viewer application, two frozen single-file viewers and a Python prototype.
 
+**Live viewer:** <https://yuya-maemichi-synspective.github.io/ground-track-projection-viewer/>
+
 **Status.** The application opens on Lee's conformal tetrahedral map in the oblique aspect, which the note recommends for the fleet of the case study among the conformal maps with four cone points (`report.md` §7.2 and §9.3). Peirce quincuncial stays selectable for comparison.
 
 ## Where to start
@@ -17,7 +19,7 @@ Which world-map projection draws satellite ground tracks as continuous curves th
 
 ## Running the viewer
 
-The application needs Node.js and npm:
+The current `main` is served at <https://yuya-maemichi-synspective.github.io/ground-track-projection-viewer/>. To run it locally, the application needs Node.js and npm:
 
 ```sh
 cd app
