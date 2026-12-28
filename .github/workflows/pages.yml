@@ -3,6 +3,9 @@ name: Deploy the viewer to GitHub Pages
 on:
   push:
     branches: [main]
+  # main requires the build job to pass before a pull request can merge.
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -10,7 +13,8 @@ permissions:
 
 # A newer run waits for the one deploying rather than cutting it off.
 concurrency:
-  group: pages
+  # Per ref, so a pull request's check never displaces a pending deploy of main.
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 defaults:
@@ -45,6 +49,7 @@ jobs:
           path: app/dist
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     permissions:
