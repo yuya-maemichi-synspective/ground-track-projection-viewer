@@ -111,7 +111,9 @@ if (import.meta.vitest) {
       this.answered = this.posted.length;
     }
     fail(message: string) {
-      this.onerror?.call(this as unknown as Worker, new ErrorEvent("error", { message, cancelable: true }));
+      // Node has no ErrorEvent global before 25, so the message is added to a plain Event.
+      const e = Object.assign(new Event("error", { cancelable: true }), { message }) as ErrorEvent;
+      this.onerror?.call(this as unknown as Worker, e);
     }
   }
   // The sample cut to 3 h, which keeps the chunk counts small.
