@@ -157,7 +157,7 @@ if (import.meta.vitest) {
 
     it("shows the sphere from outside, not mirrored: north is a quarter turn counter-clockwise from east", () => {
       for (const lat of [-60, -30, 30, 60])
-        for (let lon = -170; lon < 180; lon += 20) {
+        for (let lon = -175; lon < 180; lon += 20) {
           const [p, e, n] = [peirce(lon, lat), peirce(lon + 1e-4, lat), peirce(lon, lat + 1e-4)];
           expect((e[0] - p[0]) * (n[1] - p[1]) - (e[1] - p[1]) * (n[0] - p[0])).toBeGreaterThan(0);
         }
