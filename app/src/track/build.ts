@@ -194,7 +194,8 @@ if (import.meta.vitest) {
     });
 
     it("scores the sun-synchronous sample as the technical note scores Peirce at that inclination", () => {
-      // report.md §6.3: σ_ls 0.23 over 24 h for the SSO at 97.4°, at 10 s steps.
+      // report.md §6.3: σ_ls 0.23 over 24 h at 10 s steps, in the column at 82.6°, the effective inclination of the
+      // SSO at 97.4°.
       const day = { ...w, dt: 10 };
       const chunks = chunkRanges(day, 0, day.t0ms + 24 * 3600_000).map((r) => buildChunk(recs[0], PEIRCE, day, r));
       expect(trackStats({ ...trackHead("x", recs[0]), chunks, trimmed: false }).sigmaLs).toBeCloseTo(0.23, 2);
@@ -215,7 +216,7 @@ if (import.meta.vitest) {
       expect(speedStats(merged).cvEps).toBeCloseTo(speedStats(once).cvEps, 12);
     });
 
-    it("splits a sun-synchronous track at the cuts about 2.5 times per orbit", () => {
+    it("splits a sun-synchronous track at the cuts about 2.1 times per orbit", () => {
       // 3 h is about 1.9 revolutions at 15 rev/day.
       const n = whole(recs[0]).pieces.length - 1;
       expect(n).toBeGreaterThanOrEqual(3);

@@ -41,11 +41,11 @@ The first two are requirements and the third is the objective: a map that cuts t
 
 ## Decisions
 
-**Oblique Lee (2026-12-27), the map the application opens on.** It meets both requirements: it is conformal, and it tiles the plane, so no track is ever cut. For the twelve satellites of the case study it lowers σ_ls relative to Peirce quincuncial from 0.211 to 0.175 in the mean and from 0.234 to 0.196 at most (`report.md` §7.2). The advantage depends on the fleet staying concentrated at 38–50° and 97–98° inclination.
+**Oblique Lee (2026-12-27), the map the application opens on.** It meets both requirements: it is conformal, and it tiles the plane, so no track is ever cut. For the twelve satellites of the case study it lowers σ_ls relative to Peirce quincuncial from 0.211 to 0.175 in the mean and from 0.234 to 0.196 at most, over 24 h from each satellite's own epoch (`report.md` §7.2). With one common start, as in the application, it lowers them from 0.213 to 0.177 and from 0.234 to 0.200 (`app/docs/measurements.md`). The advantage depends on the inclinations of the fleet, here 38–50° and 97–98°: for a single orbit at an effective inclination of about 53–64°, oblique Lee is the less uniform of the two, by up to 8%.
 
 The orientation, decided on 2026-12-11, is fixed: the meridian edge at 35°W, where every cone point is 7.0° or more from land in Natural Earth 110m, drawn vertical with north up.
 
-**Peirce quincuncial (2026-10-16), selectable.** It was the first map chosen, over Kavrayskiy VII, because continuity comes before uniformity: Kavrayskiy VII cannot tile the plane, so every track is cut once per orbit. It also reaches σ_ls 0.37 on the SSO group, where Peirce keeps all twelve satellites at 0.20–0.23. A Kavrayskiy VII viewer is kept for comparison.
+**Peirce quincuncial (2026-10-16), selectable.** It was the first map chosen, over Kavrayskiy VII, because continuity comes before uniformity: Kavrayskiy VII cannot tile the plane, so every track is cut about once per orbit. It also reaches σ_ls 0.37 on the SSO group, where Peirce keeps all twelve satellites at 0.20–0.23. A Kavrayskiy VII viewer is kept for comparison.
 
 ## Rendering rules
 
@@ -58,7 +58,7 @@ Both maps fill the window with a repeating tiling that pans freely in both axes.
 
 ### Peirce quincuncial
 
-- A track on Peirce's map crosses the edges of the square 1.8 times per orbit on a prograde orbit at 500 km and 2.1 times on a sun-synchronous one (the edges are the four half-meridians through the cone points, south of the equator); a single-meridian cut is crossed 0.9 and 1.1 times per orbit (`report.md` §3.2). For rendering, a track is split into polylines at the cuts: a segment that crosses one of the four southern half-meridians through the cone points (longitude 0°, 90°, 180°, 270°, south of the equator) is dropped, and the track ends and restarts there. The test is exact, does not depend on the step, and works on a single segment.
+- A track on Peirce's map crosses the edges of the square 1.8 to 1.9 times per orbit on prograde orbits at 500 km and 2.1 times on a sun-synchronous one (the edges are the four half-meridians through the cone points, south of the equator); a single-meridian cut is crossed 0.9 and 1.1 times per orbit (`report.md` §3.2). For rendering, a track is split into polylines at the cuts: a segment that crosses one of the four southern half-meridians through the cone points (longitude 0°, 90°, 180°, 270°, south of the equator) is dropped, and the track ends and restarts there. The test is exact, does not depend on the step, and works on a single segment.
 - Peirce quincuncial tiles the plane. With the base square centered at the origin and half-side L (south pole at the corners), a point (x, y) is placed in tile (a, b) as ((−1)^(a+b)·x + 2La, (−1)^(a+b)·y + 2Lb), i.e. odd tiles are rotated by 180°. Coastlines and tracks continue smoothly across the edges, so a scrollable 2-D view shows no cut. The splitting remains: every track and coastline is split at the cuts into pieces of the base square, and each piece is drawn under the four tile transforms. The tiling repeats by pure translation with period 2 tiles in each axis; a 2×2 block of tiles is its unit cell, and a viewer renders that block once and fills the screen with it. Every single tile already contains the whole sphere once; the 2-tile period concerns orientation only. Implementation note: draw the base-square pieces under each of the four tile transforms. Folding an unwrapped polyline by translations alone leaves each tile with only the pieces of one orientation class, because translations are a proper subgroup of the tiling group.
 
 ## Application and prototypes
@@ -82,8 +82,8 @@ The Natural Earth coastlines stay in the public domain, and the libraries bundle
 
 ## Open items
 
-- A control for the orientation of either map, or another default. On Peirce's map the choice is one of presentation: over 24 h and for inclinations of 15° and above, σ_ls changes by at most 0.004 across nodes (`report.md` §2.2). On oblique Lee it also moves the cone points relative to land.
-- AuthaGraph (deferred): a tetrahedral net, so it tiles the plane like Lee, but nearly equal-area rather than conformal, so the dispersion of the scale factor does not apply and apparent speed must be measured by propagation. No published formula; only third-party approximations (Kunimune). Expected to be no better than Lee because an equal-area map cannot be isotropic; unmeasured.
+- A control for the orientation of either map, or another default. On Peirce's map the choice is one of presentation: over 24 h and for inclinations of 15° and above, the standard deviation of σ_ls across nodes is at most 0.004 (`report.md` §2.2). On oblique Lee it also moves the cone points relative to land.
+- AuthaGraph (deferred): a tetrahedral net, so it tiles the plane like Lee, but nearly equal-area rather than conformal, so the dispersion of the scale factor does not apply and apparent speed must be measured by propagation. No published formula of the map itself; only third-party approximations (Kunimune; Narukawa 2022, <https://doi.org/10.11212/jjca.60.1_1>, which is neither conformal nor equal-area). Expected to be no better than Lee because an equal-area map cannot be isotropic; unmeasured.
 - Further classes, if any: non-conformal compromise projections, Eisenlohr (conformal, no singular point, lowest scale range among such maps; expected to behave like August).
 - Horizontal scrolling for Kavrayskiy VII in `proto/viewers/kavrayskiy7.html`: the viewer shows a single map with tracks split at the antimeridian. An east–west repeating view is implemented in its rendering path and switched off, because following a track across copies reads as a leap. Candidate designs: a wrap that keeps one copy visible and re-centers when the user drags past half a map width, or a continuous repeat with a stronger visual boundary between copies.
 
@@ -114,7 +114,7 @@ The Natural Earth coastlines stay in the public domain, and the libraries bundle
 - **Mean motion (n)** — orbital revolutions per day.
 - **Circular orbit relations** — sin φ = sin i · sin u; dλ/dt = ω·cos i / cos²φ − Ω_E.
 - **Axis ratio** — at a point of a map, the larger principal scale over the smaller, the ratio of the axes of Tissot's indicatrix; 1 everywhere for a conformal map. The maximal angular deformation ω has sin(ω/2) = (ratio − 1)/(ratio + 1).
-- **Log-speed dispersion (σ_ls)** — standard deviation of the natural logarithm of apparent speed over uniform time steps; dimensionless, invariant to speed unit and map scale; e^(σ_ls) is the geometric standard deviation. For a conformal map it is the Airy–Kavrayskiy criterion centered on its mean and weighted by track occupancy.
+- **Log-speed dispersion (σ_ls)** — standard deviation of the natural logarithm of apparent speed over uniform time steps; dimensionless, invariant to speed unit and map scale; e^(σ_ls) is the geometric standard deviation. For a conformal map it is, up to the small variation of the ground speed, the Airy–Kavrayskiy criterion centered on its mean and weighted by track occupancy.
 - **Excluded CV (CV_ε)** — coefficient of variation of apparent speed over steps farther than ε = 1° from every singular point of the map.
 
 ### Terms in the application's code
