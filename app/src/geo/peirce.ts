@@ -18,13 +18,14 @@ const COEFFICIENTS: readonly number[] = Array.from({ length: 20 }).reduce<{ a: n
 ).a;
 
 /** The images of the singular points at longitudes 0, 90, 180 and 270. */
-const MIDPOINTS: readonly Point[] = [[1, 0], [0, -1], [-1, 0], [0, 1]];
+const MIDPOINTS: readonly Point[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 
 /**
  * Peirce quincuncial projection onto the base square of half side 1.
  *
  * The north pole is at the center, the south pole at the four corners, and the four singular points (on the
- * equator) at the edge midpoints: lon 0 at (1, 0), lon 90 at (0, -1), lon 180 at (-1, 0), lon 270 at (0, 1).
+ * equator) at the edge midpoints: lon 0 at (1, 0), lon 90 at (0, 1), lon 180 at (-1, 0), lon 270 at (0, -1).
+ * With y up, as the viewer draws it, the sphere is seen from outside: east is counter-clockwise around the north pole.
  * A point on a cut goes to the edge on its eastern side, the side `crossesCut` counts it to.
  *
  * The map is symmetric in the equator and in the meridians at multiples of 45°, so a point is mapped in the northern
@@ -147,11 +148,19 @@ if (import.meta.vitest) {
 
     it.each([
       [0, 1, 0],
-      [90, 0, -1],
+      [90, 0, 1],
       [180, -1, 0],
-      [-90, 0, 1],
+      [-90, 0, -1],
     ])("puts the singular point at lon %d on an edge midpoint", (lon, x, y) => {
       expectPoint(peirce(lon, 0), x, y, 12);
+    });
+
+    it("shows the sphere from outside, not mirrored: north is a quarter turn counter-clockwise from east", () => {
+      for (const lat of [-60, -30, 30, 60])
+        for (let lon = -170; lon < 180; lon += 20) {
+          const [p, e, n] = [peirce(lon, lat), peirce(lon + 1e-4, lat), peirce(lon, lat + 1e-4)];
+          expect((e[0] - p[0]) * (n[1] - p[1]) - (e[1] - p[1]) * (n[0] - p[0])).toBeGreaterThan(0);
+        }
     });
 
     it("puts the south pole at a corner", () => {
@@ -163,13 +172,13 @@ if (import.meta.vitest) {
     // From the closed form z ₂F₁(1/4, 1/2; 5/4; z⁴) / HALF_SIDE of the stereographic coordinate z around the pole, in
     // 25-digit arithmetic, reflected in the diagonals u + v = 1 south of the equator.
     it.each([
-      [10, 80, 0.065719261942179, -0.011588334231653],
-      [100, 21, -0.101187628949138, -0.523670813404138],
-      [100, 23, -0.09593204316945, -0.503350630972456],
-      [-20, 5, 0.635339435110929, 0.282177038174996],
-      [200, -50, -0.904567961595102, 0.73920896815409],
-      [-60, -10, 0.472061820420202, 0.669600850372608],
-      [-100, -88, -0.986888248622419, 0.997688044387121],
+      [10, 80, 0.065719261942179, 0.011588334231653],
+      [100, 21, -0.101187628949138, 0.523670813404138],
+      [100, 23, -0.09593204316945, 0.503350630972456],
+      [-20, 5, 0.635339435110929, -0.282177038174996],
+      [200, -50, -0.904567961595102, -0.73920896815409],
+      [-60, -10, 0.472061820420202, -0.669600850372608],
+      [-100, -88, -0.986888248622419, -0.997688044387121],
     ])("agrees with the hypergeometric closed form at lon %d, lat %d", (lon, lat, x, y) => {
       expectPoint(peirce(lon, lat), x, y, 13);
     });
