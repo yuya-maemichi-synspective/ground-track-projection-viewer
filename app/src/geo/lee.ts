@@ -51,9 +51,9 @@ const COEFFICIENTS: readonly number[] = Array.from({ length: 18 }).reduce<{ a: n
 ).a;
 
 /**
- * Lee's conformal tetrahedral projection in an oblique aspect (report.md §7.2): the sphere on the net of a regular
+ * Lee's conformal tetrahedral projection in an oblique aspect (monograph §7.2): the sphere on the net of a regular
  * tetrahedron with one edge on the meridian 35°W and the opposite edge on the equator. The meridian edge is drawn
- * vertical with north up, and lengths are those of a unit sphere at the note's scale.
+ * vertical with north up, and lengths are those of a unit sphere at the monograph's scale.
  *
  * A point is mapped in the chart of its nearest vertex: ζ is its stereographic coordinate there, scaled so that the
  * other three vertices lie at the cube roots of unity, which leaves |ζ| at most 1/2, and its image is a
@@ -177,7 +177,7 @@ if (import.meta.vitest) {
   ]);
 
   describe("project", () => {
-    // report.md §7.2: the meridian pair at 35°W and the equatorial pair at 90.26°E and 160.26°W go to the corners
+    // Monograph §7.2: the meridian pair at 35°W and the equatorial pair at 90.26°E and 160.26°W go to the corners
     // of two equilateral triangles of side L, with the meridian edge vertical and north up.
     it.each([
       ["north", -35, ALPHA, 0, 0],
