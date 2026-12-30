@@ -9,7 +9,7 @@ The viewer draws satellite ground tracks on a conformal map that tiles the plane
 
 ## Requests and messages
 
-- The panel's inputs are read and validated on the UI thread (`readForm`). An input error is shown at once and starts no computation; the previous tracks stay. Only a validated request (the map's key, TLE lines, start, window, step, mark interval) reaches the worker.
+- The panel's inputs are read and validated on the UI thread (`readForm`). An input error is shown at once and starts no computation; the previous tracks stay. Only a validated request (the map's key and orientation, TLE lines, start, window, step, mark interval) reaches the worker.
 - The tracks redraw 300 ms after input pauses; the initial form is drawn at once. Input that cannot be read at that point stops a computation whose window is still running, since its drawing would no longer match the panel; a drawing past its window keeps extending.
 - The start time is an RFC 3339 date-time with a required offset, so no text is read as local time.
 - The UI posts two commands (`DrawCommand`): `draw` opens a computation for a request, and `ensure(untilMs)` extends its computed range until it reaches a time. `ensure` is idempotent, so the UI decides how far ahead to compute and the worker remembers only where its range ends.
@@ -33,8 +33,11 @@ The viewer draws satellite ground tracks on a conformal map that tiles the plane
 - Every point has many images in the plane, and what is drawn at one is drawn at all: under each transform, at every translation by whole cells that brings it into the cell or the view (`cellShifts`). A map may therefore return any image of a point, inside the unit cell or not.
 - Both projections are computed directly, from the power series of a Schwarz–Christoffel integral in a stereographic coordinate around a nearby point: a branch point on oblique Lee, a branch point or the pole on Peirce.
 - **Peirce** cuts every line into pieces of the base square, dropping the segment that crosses a cut. Its unit cell is the 2×2 block of tiles.
-- **Oblique Lee** cuts nothing: each point of a line goes to its image nearest to the point before it, so a line is one piece, which may leave the cell. Each chunk is unfolded on its own, starting from whichever image its first sample gets; consecutive chunks share that sample, so they meet in the tiling. The unit cell is a rectangle of 2√3 L × 2L with four copies of the sphere, where L is the length of an edge of the tetrahedron. The meridian of the vertical edge (35°W) and the turn of the plane (north up along that edge) are fixed at the note's choice, which keeps every branch point at least 7° from land in Natural Earth 110m; that coastline omits small islands.
-- The request names the map, and changing it computes the tracks again, since a chunk holds images in one map's plane. The drawing remembers its map, so the previous tracks stay on their own map until the first chunk on the new one arrives. The canvas then gets a new `Scene`, which opens on that map's home view.
+- **Oblique Lee** cuts nothing: each point of a line goes to its image nearest to the point before it, so a line is one piece, which may leave the cell. Each chunk is unfolded on its own, starting from whichever image its first sample gets; consecutive chunks share that sample, so they meet in the tiling. The unit cell is a rectangle of 2√3 L × 2L with four copies of the sphere, where L is the length of an edge of the tetrahedron. The map opens as the note chooses: north up along the vertical edge, and that edge on the meridian 35°W, which keeps every branch point at least 7° from land in Natural Earth 110m; that coastline omits small islands.
+- **Turning a map** about the Earth's axis (`atMeridian`) wraps it in another `Projection` that shifts longitudes before the map sees them and turns its branch points the same way, so neither map knows of it and the tiling and the home view stay. The panel's meridian is the longitude of a branch point: on oblique Lee that of the vertical edge, on Peirce that of the branch point to the right of the north pole, both before any turn of the plane.
+- **Turning the plane** (`turned`) wraps a map likewise, turning its images, outlines and home view. The rendering needs a unit cell with sides along the axes, and a turned tiling has one only at certain angles, which each map lists (`turns`): multiples of 30° for oblique Lee and of 45° for Peirce, below 180° because a half turn draws the same tiling. The cell and its transforms are found from the turned translations, so their number can differ: Peirce at 45° has a cell of two tiles. Any other angle would need the pattern fill and the view to turn instead.
+- Each map keeps its own orientation (meridian and turn) while the other is shown.
+- The request names the map and its orientation, and changing either computes the tracks again, since a chunk holds images in one map's plane. The drawing remembers both, so the previous tracks stay on their own map until the first chunk on the new one arrives. The canvas then gets a new `Scene`, which opens on that map's home view, or on the same part of the map when only the orientation changed.
 - Oblique Lee is the map drawn on load, as the note recommends for its case-study fleet. Peirce stays selectable, for comparison.
 
 ## The range held
@@ -55,7 +58,7 @@ The viewer draws satellite ground tracks on a conformal map that tiles the plane
 
 ## React boundary
 
-- React owns the panel: the map, the TLE text, start time, window, step and mark interval, the per-satellite table, playback state and the slider.
+- React owns the panel: the map and its orientation, the TLE text, start time, window, step and mark interval, the per-satellite table, playback state and the slider.
 - The map lives in a `Scene` (`render/scene.ts`) outside React: the canvas, the view, the unit cell and pointer input. `MapCanvas` creates it for a map, hands it the tracks and passes the time through an imperative handle.
 - `Playback` keeps the current time in a ref and writes the slider, the clock text and the map's time imperatively each frame; React state holds only whether it plays. It remounts for each drawing.
 - A computation runs in a transition, so its "computing" state drives the status. Chunk arrivals update the drawing with plain state updates: an update started inside the pending action would be committed with it, at its end, so no chunk would show before the last.
@@ -64,7 +67,7 @@ The viewer draws satellite ground tracks on a conformal map that tiles the plane
 
 | path | what |
 |---|---|
-| `geo/` | What a map is to the rest of the app and the closed-form scale factor (`projection.ts`), the Peirce projection with its tile transforms and cut detection (`peirce.ts`), splitting polylines at cuts (`pieces.ts`), the oblique Lee projection and its unfolding (`lee.ts`), the maps the panel offers (`maps.ts`), coastlines (`coast.ts`, from `data/`). DOM-free. |
+| `geo/` | What a map is to the rest of the app and the closed-form scale factor, turning a map about the Earth's axis or in the plane (`projection.ts`), the Peirce projection with its tile transforms and cut detection (`peirce.ts`), splitting polylines at cuts (`pieces.ts`), the oblique Lee projection and its unfolding (`lee.ts`), the maps the panel offers and their orientation (`maps.ts`), coastlines (`coast.ts`, from `data/`). DOM-free. |
 | `orbit/` | TLE parsing and SGP4 propagation to sub-satellite points. `sgp4-parity.test.ts` checks it against satellite.js 5. DOM-free. |
 | `track/` | Chunk assembly (`build.ts`), time marks, mergeable speed statistics, and the span of a track between two times. `build.bench.ts` times the worker's stages. DOM-free. |
 | `render/cell.ts` | Rendering the unit cell and appending chunks to it. |

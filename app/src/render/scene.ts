@@ -24,26 +24,26 @@ export type Scene = {
   setTracks(tracks: readonly DrawnTrack[]): void;
   /** Sets the time (Unix ms) of the current-position markers, or hides them with null. */
   setTime(ms: number | null): void;
-  /** Removes every listener the scene registered. */
-  dispose(): void;
+  /** Removes every listener the scene registered, and returns the view it was left at. */
+  dispose(): View;
 };
 
 /** Longest time (ms) a frame spends rebuilding the unit cell, so the rebuild never holds the UI thread long. */
 const REBUILD_SLICE_MS = 8;
 
 /**
- * Attaches the map, in its home view, to a full-window canvas. The unit cell is rendered again once per zoom, theme,
+ * Attaches the map, at `from` or else in its home view, to a full-window canvas. The unit cell is rendered again once per zoom, theme,
  * device-pixel ratio or new set of tracks, and grows as the tracks gain chunks; panning is a single pattern fill; the
  * trail behind the clock is drawn over it every frame, and current positions take one SGP4 evaluation per satellite per
  * frame. A rebuild runs on a spare cell a few chunk positions per frame, while the old cell, stretched to the view,
  * stands in until the new one is done.
  */
-export function createScene(canvas: HTMLCanvasElement, map: Projection): Scene {
+export function createScene(canvas: HTMLCanvasElement, map: Projection, from?: View): Scene {
   const ctx = canvas.getContext("2d")!;
   const coast = COASTLINE.flatMap((line) => map.runs(line).map((r) => r.points));
   let cell = document.createElement("canvas");
   let spare = document.createElement("canvas");
-  const view: View = { x: map.home.center[0], y: map.home.center[1], px: 0 };
+  const view: View = from ? { ...from } : { x: map.home.center[0], y: map.home.center[1], px: 0 };
   let tracks: readonly DrawnTrack[] = [];
   let timeMs: number | null = null;
   let pattern: CanvasPattern | null = null;
@@ -238,6 +238,7 @@ export function createScene(canvas: HTMLCanvasElement, map: Projection): Scene {
       window.removeEventListener("resize", resize);
       scheme.removeEventListener("change", onScheme);
       resolution?.removeEventListener("change", onResolution);
+      return view;
     },
   };
 }
