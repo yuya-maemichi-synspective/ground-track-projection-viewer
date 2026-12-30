@@ -16,13 +16,15 @@ const sin = Math.sin(rotation);
  * Peirce quincuncial projection onto the base square of half side 1.
  *
  * The north pole is at the center, the south pole at the four corners, and the four singular points (on the
- * equator) at the edge midpoints: lon 0 at (1, 0), lon 90 at (0, -1), lon 180 at (-1, 0), lon 270 at (0, 1).
+ * equator) at the edge midpoints: lon 0 at (1, 0), lon 90 at (0, 1), lon 180 at (-1, 0), lon 270 at (0, -1).
+ * With y up, as the viewer draws it, the sphere is seen from outside: east is counter-clockwise around the north pole.
  * Returns null where the projection is undefined.
  */
 export function peirce(lon: number, lat: number): Point | null {
   const p = proj([lon, lat]);
   if (!p || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) return null;
-  return [(p[0] * cos - p[1] * sin) / halfSide, (p[0] * sin + p[1] * cos) / halfSide];
+  // d3 has y downward, as on a screen.
+  return [(p[0] * cos - p[1] * sin) / halfSide, -(p[0] * sin + p[1] * cos) / halfSide];
 }
 
 /**
@@ -98,11 +100,19 @@ if (import.meta.vitest) {
 
     it.each([
       [0, 1, 0],
-      [90, 0, -1],
+      [90, 0, 1],
       [180, -1, 0],
-      [-90, 0, 1],
+      [-90, 0, -1],
     ])("puts the singular point at lon %d on an edge midpoint", (lon, x, y) => {
       expectPoint(peirce(lon, 0), x, y, 4);
+    });
+
+    it("shows the sphere from outside, not mirrored: north is a quarter turn counter-clockwise from east", () => {
+      for (const lat of [-60, -30, 30, 60])
+        for (let lon = -175; lon < 180; lon += 20) {
+          const [p, e, n] = [peirce(lon, lat)!, peirce(lon + 1e-4, lat)!, peirce(lon, lat + 1e-4)!];
+          expect((e[0] - p[0]) * (n[1] - p[1]) - (e[1] - p[1]) * (n[0] - p[0])).toBeGreaterThan(0);
+        }
     });
 
     it("puts the south pole at a corner", () => {
