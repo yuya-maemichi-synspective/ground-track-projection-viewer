@@ -14,10 +14,6 @@ Projecting every sample with d3's `geoPeirceQuincuncial` takes 0.4 s of the work
 
 An overlay on the unit cell showing where the fleet spends its time (sample density of all tracks, binned on the sphere, drawn as a translucent raster under the coastline). Together with the four singular points it shows at a glance why a projection behaves as it does for the fleet, and it supports the policy discussion when the fleet mix changes. The data already exists in the worker's output; the cost is one binning pass and one raster layer in the cell.
 
-## Deferred: deployment on GitHub Pages
-
-GitHub Pages is the chosen host: it serves the output of the Vite build, which bundles the worker. The deployment itself is not set up.
-
 ## Known limits
 
 - Zooming without a pause restarts the rebuild of the cell at every step that changes its scale, so the old cell, stretched and blurred when zooming in, stays until zooming stops. On a page the browser throttles, a rebuild takes as many of the throttled frames.
