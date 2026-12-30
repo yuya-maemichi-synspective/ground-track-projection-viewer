@@ -1,5 +1,5 @@
 import type { SatRec } from "satellite.js";
-import { MAPS, type MapId } from "./geo/maps";
+import { MAPS, orientedMap, type MapId, type Orientation } from "./geo/maps";
 import { periodMs, toSatRec } from "./orbit/propagate";
 import { parseTle, SAMPLE_TLE, type Tle } from "./orbit/tle";
 import { parseRfc3339 } from "./rfc3339";
@@ -15,16 +15,26 @@ import {
   type Window,
 } from "./track/build";
 
-/** The panel's inputs, as typed, and the map chosen. */
-export type DrawForm = { map: MapId; tle: string; start: string; hours: string; dt: string; markMinutes: string };
+/** The panel's inputs, as typed, and the map chosen. Each map keeps its own orientation, so switching maps loses none. */
+export type DrawForm = {
+  map: MapId;
+  meridians: Record<MapId, string>;
+  turns: Record<MapId, number>;
+  tle: string;
+  start: string;
+  hours: string;
+  dt: string;
+  markMinutes: string;
+};
 
 /**
- * A validated drawing request: the map to draw on, readable element sets, the window start (Unix ms), its length
+ * A validated drawing request: the map to draw on and its orientation, readable element sets, the window start (Unix ms), its length
  * (hours), the step (seconds) and the mark interval (seconds). It holds only plain data so it can be posted to a
  * worker.
  */
 export type DrawRequest = {
   map: MapId;
+  orientation: Orientation;
   sats: Tle[];
   t0ms: number;
   hours: number;
@@ -73,6 +83,9 @@ export type Computation = {
  */
 export const INPUT_RANGES = { hours: [0.5, 48], dt: [1, 300], markMinutes: [1, 120] } as const;
 
+/** The range, both ends included, of a map's meridian, in degrees east. */
+export const MERIDIAN_RANGE = [-180, 180] as const;
+
 /**
  * The window, in hours, over which the technical note (report.md) scores apparent-speed uniformity; the panel's
  * speed figures are comparable with the note's only over a held range at least this long.
@@ -82,6 +95,8 @@ export const NOTE_WINDOW_HOURS = 24;
 /** The panel's initial inputs. */
 export const INITIAL_FORM: DrawForm = {
   map: "lee",
+  meridians: { lee: String(MAPS.lee.meridian), peirce: String(MAPS.peirce.meridian) },
+  turns: { lee: 0, peirce: 0 },
   tle: SAMPLE_TLE,
   start: "",
   hours: String(NOTE_WINDOW_HOURS),
@@ -103,6 +118,10 @@ export function readForm(form: DrawForm): ReadResult {
       ok: false,
       status: 'No TLE found. Each satellite needs a line starting with "1 " followed by a line starting with "2 ".',
     };
+  // A blank field reads as the number 0, which is a longitude.
+  const meridian = form.meridians[form.map].trim() ? Number(form.meridians[form.map]) : NaN;
+  if (!(meridian >= MERIDIAN_RANGE[0] && meridian <= MERIDIAN_RANGE[1]))
+    return { ok: false, status: `Meridian must be ${MERIDIAN_RANGE[0]} to ${MERIDIAN_RANGE[1]}°, east positive.` };
   const inRange = (key: keyof typeof INPUT_RANGES) => {
     const v = Number(form[key]);
     return v >= INPUT_RANGES[key][0] && v <= INPUT_RANGES[key][1];
@@ -127,21 +146,23 @@ export function readForm(form: DrawForm): ReadResult {
   const t0ms = startText ? parseRfc3339(startText) : newestEpochMs(recs);
   if (t0ms === null)
     return { ok: false, status: "Start time not understood. Use an RFC 3339 date-time, e.g. 2026-10-15T00:00:00Z." };
-  return { ok: true, request: { map: form.map, sats, t0ms, hours, dt, markInterval } };
+  const orientation = { meridian, turn: form.turns[form.map] };
+  return { ok: true, request: { map: form.map, orientation, sats, t0ms, hours, dt, markInterval } };
 }
 
 /**
  * Propagates every satellite of a validated request chunk by chunk, yielding the messages a worker posts. A
  * satellite with no point that propagated and projected over the window is named in the status.
  */
-export function createComputation({ map, sats, t0ms, hours, dt, markInterval }: DrawRequest): Computation {
+export function createComputation({ map: id, orientation, sats, t0ms, hours, dt, markInterval }: DrawRequest): Computation {
   const w: Window = { t0ms, dt, markInterval };
+  const map = orientedMap(id, orientation);
   const recs = sats.map((sat) => toSatRec(sat) as SatRec);
   // The step where the computed range ends.
   let end = 0;
   const chunk = (range: [number, number]): DrawChunk => {
     end = range[1];
-    return { kind: "chunk", parts: recs.map((rec) => buildChunk(rec, MAPS[map], w, range)) };
+    return { kind: "chunk", parts: recs.map((rec) => buildChunk(rec, map, w, range)) };
   };
   return {
     *window() {
@@ -263,10 +284,25 @@ if (import.meta.vitest) {
       expect(readForm({ ...INITIAL_FORM, ...patch }).ok).toBe(true);
     });
 
+    it("reads the meridian of the chosen map only", () => {
+      const meridians = { lee: "x", peirce: "-17.5" };
+      const r = readForm({ ...INITIAL_FORM, map: "peirce", meridians });
+      expect(r.ok && r.request.orientation.meridian).toBe(-17.5);
+    });
+
+    it("starts each map in its own orientation", () => {
+      for (const map of ["lee", "peirce"] as const) {
+        const r = readForm({ ...INITIAL_FORM, map });
+        expect(r.ok && orientedMap(map, r.request.orientation)).toBe(MAPS[map]);
+      }
+    });
+
     it.each([
       [{ tle: "nothing here" }, /^No TLE found/],
       [{ start: "yesterday" }, /^Start time not understood/],
       [{ start: "2026-10-15" }, /^Start time not understood/],
+      [{ meridians: { lee: "", peirce: "0" } }, /^Meridian must be -180 to 180°/],
+      [{ meridians: { lee: "181", peirce: "0" } }, /^Meridian must be/],
       [{ hours: "" }, /^Window must be 0\.5–48 h/],
       [{ hours: "0.4" }, /^Window must be 0\.5–48 h/],
       [{ hours: "48.5" }, /^Window must be 0\.5–48 h/],
@@ -299,6 +335,12 @@ if (import.meta.vitest) {
       const [lon, lat] = subpoint(toSatRec(sample.sats[0]) as SatRec, sample.t0ms)!;
       expect(first("peirce")).toEqual(MAPS.peirce.project(lon, lat));
       expect(first("lee")).toEqual(MAPS.lee.project(lon, lat));
+    });
+
+    it("draws on the map in the form's orientation", () => {
+      const d = draw({ ...INITIAL_FORM, meridians: { lee: "100", peirce: "0" }, turns: { lee: 30, peirce: 0 }, hours: "0.5" })!;
+      const [lon, lat] = subpoint(toSatRec(sample.sats[0]) as SatRec, sample.t0ms)!;
+      expect(d.tracks[0].chunks[0].first).toEqual(orientedMap("lee", { meridian: 100, turn: 30 }).project(lon, lat));
     });
 
     it("draws nothing, rather than failing, when no satellite propagates", () => {

@@ -48,3 +48,9 @@ The oblique Lee map beside Peirce, 2026-12-27, `npm run bench` in Node 26 at the
 - Projecting and unfolding every sample on the oblique Lee map took 0.14 s, against 0.37 s for projecting and splitting on Peirce with d3.
 - The projection agreed with the note's Python module within 3e-13 at 20 000 random points and within 7e-13 along an unfolded track of 24 h at 10 s steps.
 - For the twelve satellites of the note (elements of 2026-12-07), over 24 h at 10 s steps from each satellite's epoch, σ_ls was 0.175 in the mean and 0.196 at most on oblique Lee, and 0.211 and 0.234 on Peirce: the note's §7.2 has the same values. The app starts every satellite at the newest epoch instead, which gives 0.177 and 0.200, and 0.213 and 0.234.
+
+Peirce computed directly, as oblique Lee is, in place of d3's `geoPeirceQuincuncial`, 2026-12-30, `npm run bench` in Node 22 at the same 48 h × 1 s, against the commit before on the same machine:
+
+- Projecting and splitting every sample took 0.19 s, against 0.48 s, and `buildChunk` 1.32 s for all chunks, against 1.56 s. Oblique Lee took 0.22–0.23 s in the same runs.
+- The projection agreed with the hypergeometric closed form in 25-digit arithmetic within 2e-15 at 400 random points. The d3 projection, calibrated from a point near the south pole, differed from it by 3.5e-6 in the mean and 6.6e-6 at most over 200 000 random points, in units of half the side of the square.
+- Without d3-geo-projection and d3-geo the worker's bundle is 27 kB, against 45 kB, and the page's 400 kB, against 418 kB, before compression.
