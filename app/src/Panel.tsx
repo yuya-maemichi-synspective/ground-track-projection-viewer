@@ -16,9 +16,12 @@ const MERIDIAN_NOTES: Record<MapId, string> = {
   peirce: "one of the four singular points",
 };
 
+/** Matches a phone in either orientation, where the panel would hide the map. index.css repeats this query. */
+const COMPACT = "(max-width: 640px), (max-height: 480px)";
+
 /**
  * The control panel: map, TLE and window inputs, status, the playback slot and the per-satellite table. It can be
- * collapsed to its toggle button.
+ * collapsed to its toggle button, or on a phone, where it opens collapsed, to the button and the playback slot.
  */
 export function Panel({
   form,
@@ -42,7 +45,7 @@ export function Panel({
   dt: number;
   playback: ReactNode;
 }) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => matchMedia(COMPACT).matches);
   const field = (key: Exclude<keyof DrawForm, "meridians" | "turns">) => ({
     value: form[key],
     onChange: (e: { target: { value: string } }) => onChange({ ...form, [key]: e.target.value }),

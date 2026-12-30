@@ -61,6 +61,7 @@ The viewer draws satellite ground tracks on a conformal map that tiles the plane
 - React owns the panel: the map and its orientation, the TLE text, start time, window, step and mark interval, the per-satellite table, playback state and the slider.
 - The map lives in a `Scene` (`render/scene.ts`) outside React: the canvas, the view, the unit cell and pointer input. `MapCanvas` creates it for a map, hands it the tracks and passes the time through an imperative handle.
 - `Playback` keeps the current time in a ref and writes the slider, the clock text and the map's time imperatively each frame; React state holds only whether it plays. It remounts for each drawing.
+- On a phone (a viewport at most 640 px wide or 480 px high) the panel is a sheet at the bottom edge that opens collapsed and leaves the map in view; the playback controls stay at its foot whether it is collapsed or not. This is CSS over the same elements, so rotating the phone keeps the playback time.
 - A computation runs in a transition, so its "computing" state drives the status. Chunk arrivals update the drawing with plain state updates: an update started inside the pending action would be committed with it, at its end, so no chunk would show before the last.
 
 ## Source layout
