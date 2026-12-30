@@ -1,28 +1,78 @@
-import { geoPeirceQuincuncial } from "d3-geo-projection";
 import { splitAtCuts } from "./pieces";
 import { toUnit, type Point, type Projection } from "./projection";
 
-const proj = geoPeirceQuincuncial().translate([0, 0]).scale(1);
+const RAD = Math.PI / 180;
 
-// d3 places the square at an arbitrary rotation and scale; calibrate both from a south-pole image so the corners
-// sit at (±1, ±1).
-const corner = proj([0, -89.999])!;
-const halfSide = Math.hypot(corner[0], corner[1]) / Math.SQRT2;
-const rotation = Math.PI / 4 - Math.atan2(corner[1], corner[0]);
-const cos = Math.cos(rotation);
-const sin = Math.sin(rotation);
+/** ∫ (1 − t⁴)^(−1/2) dt from 0 to 1, half the lemniscate constant: the pole's distance to a singular point. */
+const HALF_SIDE = 1.31102877714606;
+
+/** Sine of latitude 22°, above which a point is mapped from the pole; both series converge about equally fast there. */
+const POLAR = Math.sin(22 * RAD);
+
+// binom(2n, n) / (4ⁿ (4n + 1)): the coefficients of ∫ (1 − t⁴)^(−1/2) dt from 0 to ζ, divided by ζ, in powers of ζ⁴,
+// and those of ∫ t^(−1/2) (1 + t²)^(−1/2) dt, divided by 2 √ζ, in powers of −ζ². Either power is at most 0.21 in
+// absolute value, so 20 terms leave a remainder below the rounding of a double.
+const COEFFICIENTS: readonly number[] = Array.from({ length: 20 }).reduce<{ a: number[]; b: number }>(
+  ({ a, b }, _, n) => ({ a: [...a, b / (4 * n + 1)], b: (b * (2 * n + 1)) / (2 * n + 2) }),
+  { a: [], b: 1 },
+).a;
+
+/** The images of the singular points at longitudes 0, 90, 180 and 270. */
+const MIDPOINTS: readonly Point[] = [[1, 0], [0, -1], [-1, 0], [0, 1]];
 
 /**
  * Peirce quincuncial projection onto the base square of half side 1.
  *
  * The north pole is at the center, the south pole at the four corners, and the four singular points (on the
  * equator) at the edge midpoints: lon 0 at (1, 0), lon 90 at (0, -1), lon 180 at (-1, 0), lon 270 at (0, 1).
- * Returns null where the projection is undefined.
+ * A point on a cut goes to the edge on its eastern side, the side `crossesCut` counts it to.
+ *
+ * The map is symmetric in the equator and in the meridians at multiples of 45°, so a point is mapped in the northern
+ * triangle of longitudes 0 to 45 and its image reflected back. There the image is a Schwarz–Christoffel integral of
+ * ζ, the stereographic coordinate around the pole or, at low latitudes, around the singular point at longitude 0.
  */
-export function peirce(lon: number, lat: number): Point | null {
-  const p = proj([lon, lat]);
-  if (!p || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) return null;
-  return [(p[0] * cos - p[1] * sin) / halfSide, (p[0] * sin + p[1] * cos) / halfSide];
+export function peirce(lon: number, lat: number): Point {
+  const east = ((lon % 360) + 360) % 360;
+  // Rounding can bring a longitude just below 0 to 360, which is 0.
+  const quadrant = Math.floor(east / 90) % 4;
+  const inQuadrant = east % 90;
+  const folded = inQuadrant > 45;
+  const l = (folded ? 90 - inQuadrant : inQuadrant) * RAD;
+  const sinLat = Math.sin(Math.abs(lat) * RAD);
+  const cosLat = Math.cos(lat * RAD);
+  const [px, py] = [cosLat * Math.cos(l), cosLat * Math.sin(l)];
+
+  const polar = sinLat > POLAR;
+  // ζ, its real axis toward longitude 0 from the pole and toward the pole from the singular point.
+  const den = 1 + (polar ? sinLat : px);
+  const [zr, zi] = [(polar ? px : sinLat) / den, py / den];
+  // ζ², then the variable of the series.
+  const [qr, qi] = [zr * zr - zi * zi, 2 * zr * zi];
+  const [cr, ci] = polar ? [qr * qr - qi * qi, 2 * qr * qi] : [-qr, -qi];
+  // The series, by Horner's rule.
+  let [sr, si] = [0, 0];
+  for (let n = COEFFICIENTS.length - 1; n >= 0; n--)
+    [sr, si] = [sr * cr - si * ci + COEFFICIENTS[n], sr * ci + si * cr];
+
+  // The image along the axes toward the singular points at longitudes 0 and 90.
+  let u: number;
+  let v: number;
+  if (polar) {
+    u = (zr * sr - zi * si) / HALF_SIDE;
+    v = (zr * si + zi * sr) / HALF_SIDE;
+  } else {
+    // √ζ, in the first quadrant as ζ is; the integral from the singular point to the pole is √2 HALF_SIDE.
+    const m = Math.hypot(zr, zi);
+    const rr = Math.sqrt((m + zr) / 2);
+    const ri = Math.sqrt(Math.max(0, (m - zr) / 2));
+    u = 1 - (Math.SQRT2 * (rr * sr - ri * si)) / HALF_SIDE;
+    v = (Math.SQRT2 * (rr * si + ri * sr)) / HALF_SIDE;
+  }
+  if (folded) [u, v] = [v, u];
+  // The equator between the two singular points is the segment u + v = 1.
+  if (lat < 0) [u, v] = [1 - v, 1 - u];
+  const [a, b] = [MIDPOINTS[quadrant], MIDPOINTS[(quadrant + 1) % 4]];
+  return [u * a[0] + v * b[0], u * a[1] + v * b[1]];
 }
 
 /**
@@ -85,10 +135,9 @@ export const PEIRCE: Projection = {
 if (import.meta.vitest) {
   const { describe, expect, it } = import.meta.vitest;
   const { logScale } = await import("./projection");
-  const expectPoint = (p: readonly [number, number] | null, x: number, y: number, digits = 6) => {
-    expect(p).not.toBeNull();
-    expect(p![0]).toBeCloseTo(x, digits);
-    expect(p![1]).toBeCloseTo(y, digits);
+  const expectPoint = (p: Point, x: number, y: number, digits = 6) => {
+    expect(p[0]).toBeCloseTo(x, digits);
+    expect(p[1]).toBeCloseTo(y, digits);
   };
 
   describe("peirce", () => {
@@ -102,20 +151,43 @@ if (import.meta.vitest) {
       [180, -1, 0],
       [-90, 0, 1],
     ])("puts the singular point at lon %d on an edge midpoint", (lon, x, y) => {
-      expectPoint(peirce(lon, 0), x, y, 4);
+      expectPoint(peirce(lon, 0), x, y, 12);
     });
 
     it("puts the south pole at a corner", () => {
-      const p = peirce(45, -89.999)!;
+      const p = peirce(45, -89.999);
       expect(Math.abs(p[0])).toBeCloseTo(1, 3);
       expect(Math.abs(p[1])).toBeCloseTo(1, 3);
+    });
+
+    // From the closed form z ₂F₁(1/4, 1/2; 5/4; z⁴) / HALF_SIDE of the stereographic coordinate z around the pole, in
+    // 25-digit arithmetic, reflected in the diagonals u + v = 1 south of the equator.
+    it.each([
+      [10, 80, 0.065719261942179, -0.011588334231653],
+      [100, 21, -0.101187628949138, -0.523670813404138],
+      [100, 23, -0.09593204316945, -0.503350630972456],
+      [-20, 5, 0.635339435110929, 0.282177038174996],
+      [200, -50, -0.904567961595102, 0.73920896815409],
+      [-60, -10, 0.472061820420202, 0.669600850372608],
+      [-100, -88, -0.986888248622419, 0.997688044387121],
+    ])("agrees with the hypergeometric closed form at lon %d, lat %d", (lon, lat, x, y) => {
+      expectPoint(peirce(lon, lat), x, y, 13);
+    });
+
+    it("puts a point on a cut on the side crossesCut counts it to", () => {
+      for (const m of [-180, -90, 0, 90, 180, 270]) {
+        const [p, east] = [peirce(m, -30), peirce(m + 1e-6, -30)];
+        expect(Math.hypot(p[0] - east[0], p[1] - east[1])).toBeLessThan(1e-6);
+        expect(crossesCut(m - 1, -30, m, -30)).toBe(true);
+        expect(crossesCut(m, -30, m + 1, -30)).toBe(false);
+      }
     });
 
     it("keeps every point inside the base square", () => {
       for (let lon = -180; lon < 180; lon += 15)
         for (let lat = -85; lat <= 90; lat += 15) {
-          const p = peirce(lon, lat)!;
-          expect(Math.max(Math.abs(p[0]), Math.abs(p[1]))).toBeLessThanOrEqual(1 + 1e-4);
+          const p = peirce(lon, lat);
+          expect(Math.max(Math.abs(p[0]), Math.abs(p[1]))).toBeLessThanOrEqual(1 + 1e-12);
         }
     });
   });
@@ -124,8 +196,8 @@ if (import.meta.vitest) {
     // ln k measured on the projection: the map distance of a small step east and north over its angle on the sphere.
     const measured = (lon: number, lat: number) => {
       const h = 1e-5;
-      const p = peirce(lon, lat)!;
-      const dist = (q: Point | null) => Math.hypot(q![0] - p[0], q![1] - p[1]);
+      const p = peirce(lon, lat);
+      const dist = (q: Point) => Math.hypot(q[0] - p[0], q[1] - p[1]);
       const east = dist(peirce(lon + h, lat)) / ((h * Math.PI) / 180) / Math.cos((lat * Math.PI) / 180);
       const north = dist(peirce(lon, lat + h)) / ((h * Math.PI) / 180);
       return Math.log((east + north) / 2);

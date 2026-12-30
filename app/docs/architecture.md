@@ -31,6 +31,7 @@ The viewer draws satellite ground tracks on a conformal map that tiles the plane
 
 - A map is a value of type `Projection` (`geo/projection.ts`): the forward map of a point and of a polyline, the unit cell that fills the plane by translation, the transforms between the copies of the sphere inside it, outlines, branch points and the view to open on. The computation and the rendering take it as an argument and hold no constant of a particular map.
 - Every point has many images in the plane, and what is drawn at one is drawn at all: under each transform, at every translation by whole cells that brings it into the cell or the view (`cellShifts`). A map may therefore return any image of a point, inside the unit cell or not.
+- Both projections are computed directly, from the power series of a Schwarz–Christoffel integral in a stereographic coordinate around a nearby point: a branch point on oblique Lee, a branch point or the pole on Peirce.
 - **Peirce** cuts every line into pieces of the base square, dropping the segment that crosses a cut. Its unit cell is the 2×2 block of tiles.
 - **Oblique Lee** cuts nothing: each point of a line goes to its image nearest to the point before it, so a line is one piece, which may leave the cell. Each chunk is unfolded on its own, starting from whichever image its first sample gets; consecutive chunks share that sample, so they meet in the tiling. The unit cell is a rectangle of 2√3 L × 2L with four copies of the sphere, where L is the length of an edge of the tetrahedron. The meridian of the vertical edge (35°W) and the turn of the plane (north up along that edge) are fixed at the note's choice, which keeps every branch point at least 7° from land in Natural Earth 110m; that coastline omits small islands.
 - The request names the map, and changing it computes the tracks again, since a chunk holds images in one map's plane. The drawing remembers its map, so the previous tracks stay on their own map until the first chunk on the new one arrives. The canvas then gets a new `Scene`, which opens on that map's home view.
@@ -73,4 +74,4 @@ The viewer draws satellite ground tracks on a conformal map that tiles the plane
 | `draw.worker.ts`, `drawClient.ts` | The worker, and the client that posts commands to it and terminates a superseded one. |
 | `rfc3339.ts` | Reading RFC 3339 date-times. DOM-free. |
 | `*.tsx`, `index.css` | The React panel, playback and the map canvas component; `main.tsx` mounts the app. |
-| `types/` | Type declarations for d3-geo-projection and for the satellite.js 5 copy used by the parity test. |
+| `types/` | Type declarations for the satellite.js 5 copy used by the parity test. |
