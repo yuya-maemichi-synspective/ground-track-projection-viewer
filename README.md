@@ -1,21 +1,21 @@
 # Ground-track projection viewer
 
-Which world-map projection draws satellite ground tracks as continuous curves that move at a uniform apparent speed, for a fleet of low-Earth-orbit satellites. This repository holds the technical note, the viewer application, two frozen single-file viewers and a Python prototype.
+Which world-map projection draws satellite ground tracks as continuous curves that move at a uniform apparent speed, for a fleet of low-Earth-orbit satellites. The analysis is in a separate [monograph](https://github.com/yuya-maemichi-synspective/ground-track-projection/blob/HEAD/report.md); this repository holds the viewer application, two frozen single-file viewers and a Python prototype.
 
 **Live viewer:** <https://yuya-maemichi-synspective.github.io/ground-track-projection-viewer/>
 
-**Status.** The application opens on Lee's conformal tetrahedral map in the oblique aspect, which the note recommends for the fleet of the case study among the conformal maps with four cone points (`report.md` §7.2 and §9.3). Peirce quincuncial stays selectable for comparison.
+**Status.** The application opens on Lee's conformal tetrahedral map in the oblique aspect, which the monograph recommends for the fleet of the case study among the conformal maps with four cone points (monograph §7.2 and §9.3). Peirce quincuncial stays selectable for comparison.
 
 ## Where to start
 
 | to | read |
 |---|---|
 | see the decision and the rules of rendering | this file |
-| read the analysis, the measurements and the comparison of the candidates | `report.md` |
+| read the analysis, the measurements and the comparison of the candidates | the [monograph](https://github.com/yuya-maemichi-synspective/ground-track-projection/blob/HEAD/report.md) |
 | find a file | `index.md` |
 | run or change the application | `app/README.md`, then `app/docs/architecture.md` |
 
-`report.md` is developed in a separate archive and copied here. The supplements and programs it cites (`notes/`, `numerics/`, `formalization/`) are in that archive, and what it says about the application, such as Peirce being the map deployed, describes the date of the note.
+The monograph is kept in its own [repository](https://github.com/yuya-maemichi-synspective/ground-track-projection), with the supplements and programs it cites. The section numbers cited here are those of the edition of 2026-12-29. `app/docs/measurements.md` calls its earlier editions the technical note.
 
 ## Running the viewer
 
@@ -37,11 +37,11 @@ Render satellite ground tracks on a world map such that:
 2. The map is conformal, so that the apparent speed of a track at a point does not depend on its heading.
 3. The apparent speed of a point moving along the track is as uniform as possible across all plotted orbits.
 
-The first two are requirements and the third is the objective: a map that cuts the tracks or gives up conformality is not chosen for a more uniform speed (`report.md` §1). Equal area and fidelity of shape in the large are out of scope.
+The first two are requirements and the third is the objective: a map that cuts the tracks or gives up conformality is not chosen for a more uniform speed (monograph §1). Equal area and fidelity of shape in the large are out of scope.
 
 ## Decisions
 
-**Oblique Lee (2026-12-27), the map the application opens on.** It meets both requirements: it is conformal, and it tiles the plane, so no track is ever cut. For the twelve satellites of the case study it lowers σ_ls relative to Peirce quincuncial from 0.211 to 0.175 in the mean and from 0.234 to 0.196 at most, over 24 h from each satellite's own epoch (`report.md` §7.2). With one common start, as in the application, it lowers them from 0.213 to 0.177 and from 0.234 to 0.200 (`app/docs/measurements.md`). The advantage depends on the inclinations of the fleet, here 38–50° and 97–98°: for a single orbit at an effective inclination of about 53–64°, oblique Lee is the less uniform of the two, by up to 8%.
+**Oblique Lee (2026-12-27), the map the application opens on.** It meets both requirements: it is conformal, and it tiles the plane, so no track is ever cut. For the twelve satellites of the case study it lowers σ_ls relative to Peirce quincuncial from 0.211 to 0.175 in the mean and from 0.234 to 0.196 at most, over 24 h from each satellite's own epoch (monograph §7.2). With one common start, as in the application, it lowers them from 0.213 to 0.177 and from 0.234 to 0.200 (`app/docs/measurements.md`). The advantage depends on the inclinations of the fleet, here 38–50° and 97–98°: for a single orbit at an effective inclination of about 53–64°, oblique Lee is the less uniform of the two, by up to 8%.
 
 The orientation it opens in, decided on 2026-12-11, has the meridian edge at 35°W, where every cone point is 7.0° or more from land in Natural Earth 110m, drawn vertical with north up. The panel can turn either map about the Earth's axis: its meridian field sets the longitude of the meridian edge on oblique Lee, and of one of the four cone points on Peirce's map (0° unless changed). Its turn field rotates the drawing in the plane, in steps of 30° on oblique Lee and of 45° on Peirce's map, which moves no cone point on the sphere and changes no speed figure.
 
@@ -49,7 +49,7 @@ The orientation it opens in, decided on 2026-12-11, has the meridian edge at 35�
 
 ## Rendering rules
 
-Both maps fill the window with a repeating tiling that pans freely in both axes. The metrics and the protocol of evaluation are in `report.md` §2, and the classification of the maps that tile the plane in §3.2.
+Both maps fill the window with a repeating tiling that pans freely in both axes. The metrics and the protocol of evaluation are in the monograph's §2, and the classification of the maps that tile the plane in §3.2.
 
 ### Oblique Lee
 
@@ -58,14 +58,14 @@ Both maps fill the window with a repeating tiling that pans freely in both axes.
 
 ### Peirce quincuncial
 
-- A track on Peirce's map crosses the edges of the square 1.8 to 1.9 times per orbit on prograde orbits at 500 km and 2.1 times on a sun-synchronous one (the edges are the four half-meridians through the cone points, south of the equator); a single-meridian cut is crossed 0.9 and 1.1 times per orbit (`report.md` §3.2). For rendering, a track is split into polylines at the cuts: a segment that crosses one of the four southern half-meridians through the cone points (longitude 0°, 90°, 180°, 270° unless the map is turned, south of the equator) is dropped, and the track ends and restarts there. The test is exact, does not depend on the step, and works on a single segment.
+- A track on Peirce's map crosses the edges of the square 1.8 to 1.9 times per orbit on prograde orbits at 500 km and 2.1 times on a sun-synchronous one (the edges are the four half-meridians through the cone points, south of the equator); a single-meridian cut is crossed 0.9 and 1.1 times per orbit (monograph §3.2). For rendering, a track is split into polylines at the cuts: a segment that crosses one of the four southern half-meridians through the cone points (longitude 0°, 90°, 180°, 270° unless the map is turned, south of the equator) is dropped, and the track ends and restarts there. The test is exact, does not depend on the step, and works on a single segment.
 - Peirce quincuncial tiles the plane. With the base square centered at the origin and half-side L (south pole at the corners), a point (x, y) is placed in tile (a, b) as ((−1)^(a+b)·x + 2La, (−1)^(a+b)·y + 2Lb), i.e. odd tiles are rotated by 180°. Coastlines and tracks continue smoothly across the edges, so a scrollable 2-D view shows no cut. The splitting remains: every track and coastline is split at the cuts into pieces of the base square, and each piece is drawn under the four tile transforms. The tiling repeats by pure translation with period 2 tiles in each axis; a 2×2 block of tiles is its unit cell, and a viewer renders that block once and fills the screen with it. Every single tile already contains the whole sphere once; the 2-tile period concerns orientation only. Implementation note: draw the base-square pieces under each of the four tile transforms. Folding an unwrapped polyline by translations alone leaves each tile with only the pieces of one orientation class, because translations are a proper subgroup of the tiling group.
 
 ## Application and prototypes
 
 - **`app/`** — the viewer application (Vite, TypeScript, React). It computes only from pasted TLEs and fetches nothing at run time. Its design is in `app/docs/architecture.md`, dated measurements in `app/docs/measurements.md`, deferred work and known limits in `app/docs/backlog.md`.
 - **`proto/viewers/peirce.html`, `proto/viewers/kavrayskiy7.html`** — single-file viewers, frozen. `proto/viewers/peirce.html` draws Peirce quincuncial and is the reference the application was checked against; `proto/viewers/kavrayskiy7.html` is the only viewer on Kavrayskiy VII.
-- **`proto/`** — a Python prototype (numpy, pyproj/PROJ, skyfield, matplotlib; Natural Earth 110m coastline) covering the pseudocylindrical family, the conformal candidates, the inclination sweep, the scale-factor statistics, the cone-point search and Peirce rendering. It is exploration code, written so each script reads on its own. It predates the metrics of `report.md` §2.1: its scores are the CV and the max/min ratio of apparent speed, on elements of 2026-10-15 for eleven satellites.
+- **`proto/`** — a Python prototype (numpy, pyproj/PROJ, skyfield, matplotlib; Natural Earth 110m coastline) covering the pseudocylindrical family, the conformal candidates, the inclination sweep, the scale-factor statistics, the cone-point search and Peirce rendering. It is exploration code, written so each script reads on its own. It predates the metrics of the monograph's §2.1: its scores are the CV and the max/min ratio of apparent speed, on elements of 2026-10-15 for eleven satellites.
 
 ## Data sources
 
@@ -74,27 +74,27 @@ Both maps fill the window with a repeating tiling that pans freely in both axes.
 
 ## License
 
-Everything here except `report.md` is under the GNU Affero General Public License, version 3 or later; the text is in `LICENSE`.
+Everything here is under the GNU Affero General Public License, version 3 or later; the text is in `LICENSE`.
 
-`report.md` is a copy of a paper that is published separately. The AGPL does not cover it, and this repository grants no license to it.
+The monograph is not part of this repository; its own repository states its licenses.
 
 The Natural Earth coastlines stay in the public domain, and the libraries bundled into a build of the application keep their own licenses, which the build lists in `licenses.md`.
 
 ## Open items
 
-- Another default for the meridian of either map. On Peirce's map the choice is one of presentation: over 24 h and for inclinations of 15° and above, the standard deviation of σ_ls across nodes is at most 0.004 (`report.md` §2.2). On oblique Lee it also moves the cone points relative to land.
+- Another default for the meridian of either map. On Peirce's map the choice is one of presentation: over 24 h and for inclinations of 15° and above, the standard deviation of σ_ls across nodes is at most 0.004 (monograph §2.2). On oblique Lee it also moves the cone points relative to land.
 - AuthaGraph (deferred): a tetrahedral net, so it tiles the plane like Lee, but nearly equal-area rather than conformal, so the dispersion of the scale factor does not apply and apparent speed must be measured by propagation. No published formula of the map itself; only third-party approximations (Kunimune; Narukawa 2022, <https://doi.org/10.11212/jjca.60.1_1>, which is neither conformal nor equal-area). Expected to be no better than Lee because an equal-area map cannot be isotropic; unmeasured.
 - Further classes, if any: non-conformal compromise projections, Eisenlohr (conformal, no singular point, lowest scale range among such maps; expected to behave like August).
-- A cylindrical map as a third, selectable map, for fleets at low and middle inclinations; oblique Lee stays the default, because a cylindrical map with a uniform apparent speed is not conformal and stops short of the poles. The first candidate is x = λ, y′ = √(sec²φ + κ) with κ = 1.62, on which the nine satellites at 38–50° have a mean σ_ls of 0.010; its value on the sun-synchronous group is not measured (`report.md` §8.3). The application assumes a conformal map with four branch points that repeats in two axes, so its projection type, speed statistics and drawing would change. Pseudocylindrical maps such as Kavrayskiy VII are not candidates: they do not tile, and a cylindrical map with an axis ratio of at most 2 has a lower mean and a lower maximum on the fleet (0.117 and 0.297 against 0.162 and 0.367).
+- A cylindrical map as a third, selectable map, for fleets at low and middle inclinations; oblique Lee stays the default, because a cylindrical map with a uniform apparent speed is not conformal and stops short of the poles. The first candidate is x = λ, y′ = √(sec²φ + κ) with κ = 1.62, on which the nine satellites at 38–50° have a mean σ_ls of 0.010; its value on the sun-synchronous group is not measured (monograph §8.3). The application assumes a conformal map with four branch points that repeats in two axes, so its projection type, speed statistics and drawing would change. Pseudocylindrical maps such as Kavrayskiy VII are not candidates: they do not tile, and a cylindrical map with an axis ratio of at most 2 has a lower mean and a lower maximum on the fleet (0.117 and 0.297 against 0.162 and 0.367).
 
 ## Glossary
 
 - **Ground track** — the curve traced on the Earth's surface by the sub-satellite point over time.
 - **Sub-satellite point** — the point on the surface directly below the satellite (geodetic nadir).
-- **Apparent speed** — speed of the projected sub-satellite point in map coordinates; for the step k of a track, s_k = (linear scale of the map along the step, at its midpoint) × (ground arc length of the step) / Δt (`report.md` §2.1).
+- **Apparent speed** — speed of the projected sub-satellite point in map coordinates; for the step k of a track, s_k = (linear scale of the map along the step, at its midpoint) × (ground arc length of the step) / Δt (monograph §2.1).
 - **Projection Jacobian (J)** — the 2×2 matrix of partial derivatives of map coordinates with respect to surface coordinates; maps ground velocity to map velocity.
 - **Conformal projection** — one whose Jacobian is a rotation times a scalar at every point; local angles are preserved and scale is direction-independent.
-- **Scale factor (k)** — the scalar part of a conformal Jacobian; how much the map magnifies the surface at a point. The main statistic is the standard deviation of ln k weighted by surface area, the dispersion under the area measure of `report.md` §2; the coefficient of variation of k under the same weight is kept as a secondary check.
+- **Scale factor (k)** — the scalar part of a conformal Jacobian; how much the map magnifies the surface at a point. The main statistic is the standard deviation of ln k weighted by surface area, the dispersion under the area measure of the monograph's §2; the coefficient of variation of k under the same weight is kept as a secondary check.
 - **Pseudocylindrical projection** — parallels are straight horizontal lines, meridians are curves; x = g(φ)·λ, y = f(φ).
 - **Kavrayskiy VII** — pseudocylindrical compromise projection, x = (3/2)·λ·√(1/3 − (φ/π)²), y = φ.
 - **Lee conformal tetrahedral** — conformal projection of the sphere onto the net of a regular tetrahedron; cone points at the four vertices; tiles the plane with triangles.

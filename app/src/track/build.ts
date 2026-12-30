@@ -193,16 +193,16 @@ if (import.meta.vitest) {
       }
     });
 
-    it("scores the sun-synchronous sample as the technical note scores Peirce at that inclination", () => {
-      // report.md §6.3: σ_ls 0.23 over 24 h at 10 s steps, in the column at 82.6°, the effective inclination of the
+    it("scores the sun-synchronous sample as the monograph scores Peirce at that inclination", () => {
+      // Monograph §6.3: σ_ls 0.23 over 24 h at 10 s steps, in the column at 82.6°, the effective inclination of the
       // SSO at 97.4°.
       const day = { ...w, dt: 10 };
       const chunks = chunkRanges(day, 0, day.t0ms + 24 * 3600_000).map((r) => buildChunk(recs[0], PEIRCE, day, r));
       expect(trackStats({ ...trackHead("x", recs[0]), chunks, trimmed: false }).sigmaLs).toBeCloseTo(0.23, 2);
     });
 
-    it("scores the same orbit lower on the oblique Lee map, as the technical note does", () => {
-      // report.md §7.2, by inclination: 0.19 at 82.6° effective inclination (SSO at 97.4°) for the regular member.
+    it("scores the same orbit lower on the oblique Lee map, as the monograph does", () => {
+      // Monograph §7.2, by inclination: 0.19 at 82.6° effective inclination (SSO at 97.4°) for the regular member.
       const day = { ...w, dt: 10 };
       const chunks = chunkRanges(day, 0, day.t0ms + 24 * 3600_000).map((r) => buildChunk(recs[0], OBLIQUE_LEE, day, r));
       expect(trackStats({ ...trackHead("x", recs[0]), chunks, trimmed: false }).sigmaLs).toBeCloseTo(0.19, 2);

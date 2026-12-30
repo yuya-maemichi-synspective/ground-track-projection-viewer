@@ -1,11 +1,14 @@
 import { useState, type ReactNode } from "react";
-import { INPUT_RANGES, MERIDIAN_RANGE, NOTE_WINDOW_HOURS, type DrawForm } from "./draw";
+import { INPUT_RANGES, MERIDIAN_RANGE, MONOGRAPH_WINDOW_HOURS, type DrawForm } from "./draw";
 import { MAPS, type MapId } from "./geo/maps";
 import type { DrawnTrack } from "./render/cell";
 import { trackStats } from "./track/build";
 
-/** The longest step, in seconds, at which the technical note (report.md) checks that σ_ls barely changes. */
-const NOTE_MAX_STEP_S = 30;
+/** The analysis behind the map and the speed measures. */
+const MONOGRAPH_URL = "https://github.com/yuya-maemichi-synspective/ground-track-projection/blob/HEAD/report.md";
+
+/** The longest step, in seconds, at which the monograph checks that σ_ls barely changes. */
+const MONOGRAPH_MAX_STEP_S = 30;
 
 /** What lies on each map's meridian, as the panel says it. */
 const MERIDIAN_NOTES: Record<MapId, string> = {
@@ -153,11 +156,14 @@ export function Panel({
           </tbody>
         </table>
       )}
-      {tracks.length > 0 && (heldMs < NOTE_WINDOW_HOURS * 3600_000 || dt > NOTE_MAX_STEP_S) && (
+      {tracks.length > 0 && (heldMs < MONOGRAPH_WINDOW_HOURS * 3600_000 || dt > MONOGRAPH_MAX_STEP_S) && (
         <p className="note">
-          These figures cover {+(heldMs / 3600_000).toFixed(1)} h at {dt} s steps. The technical note scores{" "}
-          {NOTE_WINDOW_HOURS} h and checks its values only at steps up to {NOTE_MAX_STEP_S} s, so these figures
-          are not comparable with the note's.
+          These figures cover {+(heldMs / 3600_000).toFixed(1)} h at {dt} s steps. The{" "}
+          <a href={MONOGRAPH_URL} target="_blank" rel="noreferrer">
+            monograph
+          </a>{" "}
+          scores {MONOGRAPH_WINDOW_HOURS} h and checks its values only at steps up to {MONOGRAPH_MAX_STEP_S} s, so these
+          figures are not comparable with the monograph's.
         </p>
       )}
       <p className="note">

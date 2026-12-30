@@ -87,10 +87,10 @@ export const INPUT_RANGES = { hours: [0.5, 48], dt: [1, 300], markMinutes: [1, 1
 export const MERIDIAN_RANGE = [-180, 180] as const;
 
 /**
- * The window, in hours, over which the technical note (report.md) scores apparent-speed uniformity; the panel's
- * speed figures are comparable with the note's only over a held range at least this long.
+ * The window, in hours, over which the monograph scores apparent-speed uniformity; the panel's
+ * speed figures are comparable with the monograph's only over a held range at least this long.
  */
-export const NOTE_WINDOW_HOURS = 24;
+export const MONOGRAPH_WINDOW_HOURS = 24;
 
 /** The panel's initial inputs. */
 export const INITIAL_FORM: DrawForm = {
@@ -99,7 +99,7 @@ export const INITIAL_FORM: DrawForm = {
   turns: { lee: 0, peirce: 0 },
   tle: SAMPLE_TLE,
   start: "",
-  hours: String(NOTE_WINDOW_HOURS),
+  hours: String(MONOGRAPH_WINDOW_HOURS),
   dt: "10",
   markMinutes: "10",
 };
