@@ -2,7 +2,7 @@
 
 Single-page viewer for satellite ground tracks on two conformal maps that tile the plane: Peirce quincuncial and Lee's tetrahedral map in an oblique aspect. It began as a port of `../proto/viewers/peirce.html` to Vite, TypeScript and React. The Peirce projection and its tiling rules are those of `../README.md`; the oblique Lee map and the metrics are those of `../report.md`.
 
-Developed with Node 26.13.1 and npm 11.20.0; run the commands from this directory.
+Developed with Node 26.13.1 and npm 11.20.0; Node 22.12 or later and Node 24 also work. Run the commands from this directory.
 
 ```sh
 npm install
