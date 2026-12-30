@@ -3,7 +3,7 @@ import { toUnit, type LonLat, type Point, type Projection, type Run, type Vec3 }
 /** Length of the image of an edge of the tetrahedron, B(1/6, 1/2) / 3. */
 export const EDGE = 2.4286506478875816;
 
-/** Longitude (degrees) of the edge on a meridian; there every branch point is at least 7° from land. */
+/** Longitude (degrees) of the edge on a meridian, unless the map is turned; there every branch point is at least 7° from land. */
 const MERIDIAN = -35;
 
 /** Half the angle (degrees) an edge of a regular tetrahedron subtends from the center of the sphere. */
@@ -131,6 +131,7 @@ function unfold(line: readonly LonLat[]): Run[] {
  */
 export const OBLIQUE_LEE: Projection = {
   name: "Lee tetrahedral, oblique",
+  meridian: MERIDIAN,
   project: lee,
   runs: unfold,
   cell: CELL,

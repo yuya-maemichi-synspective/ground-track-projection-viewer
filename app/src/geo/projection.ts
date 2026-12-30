@@ -20,6 +20,8 @@ export type Run = { points: Point[]; first: number };
  */
 export type Projection = {
   name: string;
+  /** The longitude (degrees) of a branch point, which tells how the map is turned about the Earth's axis. */
+  meridian: number;
   /** One image of the point at longitude `lon` and latitude `lat` (degrees), or null where it is undefined. */
   project(lon: number, lat: number): Point | null;
   /** Images of a polyline on the sphere, in runs of at least two points. */
@@ -51,6 +53,27 @@ export function logScale(p: Vec3, branchPoints: readonly Vec3[]): number {
   let sum = 0;
   for (const a of branchPoints) sum += Math.log((p[0] - a[0]) ** 2 + (p[1] - a[1]) ** 2 + (p[2] - a[2]) ** 2);
   return -sum / 4;
+}
+
+/** The longitude `lon` (degrees) brought into [−180, 180). */
+const wrapLon = (lon: number) => ((((lon + 180) % 360) + 360) % 360) - 180;
+
+/**
+ * The map turned about the Earth's axis until its `meridian` is the given longitude (degrees); the given map itself
+ * when it already is. Only the sphere turns: the tiling of the plane and the view to open on stay as they are.
+ */
+export function atMeridian(map: Projection, meridian: number): Projection {
+  const turn = meridian - map.meridian;
+  if (turn === 0) return map;
+  const back = (lon: number) => wrapLon(lon - turn);
+  const [cos, sin] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
+  return {
+    ...map,
+    meridian,
+    project: (lon, lat) => map.project(back(lon), lat),
+    runs: (line) => map.runs(line.map(([lon, lat]) => [back(lon), lat])),
+    branchPoints: map.branchPoints.map(([x, y, z]) => [x * cos - y * sin, x * sin + y * cos, z]),
+  };
 }
 
 /** The smallest rectangle that reaches `margin` beyond every point; it meets nothing when there are no points. */
@@ -102,6 +125,51 @@ if (import.meta.vitest) {
 
     it("places nothing for no points", () => {
       expect(shifts(boundsOf([]))).toEqual([]);
+    });
+  });
+
+  describe("atMeridian", async () => {
+    const { MAPS } = await import("./maps");
+
+    describe.each(Object.values(MAPS))("$name", (map) => {
+      it("is the map itself at its own meridian", () => {
+        expect(atMeridian(map, map.meridian)).toBe(map);
+      });
+
+      it("has a branch point on its meridian", () => {
+        for (const m of [map.meridian, -180, -72.5, 100, 180]) {
+          const [x, y] = toUnit(m, 0);
+          // The horizontal part of a point on the meridian points toward (x, y).
+          const on = atMeridian(map, m).branchPoints.some((a) => Math.abs(a[0] * x + a[1] * y - Math.hypot(a[0], a[1])) < 1e-12);
+          expect(on).toBe(true);
+        }
+      });
+
+      it.each([-180, -72.5, 100, 180])("draws a point where the map draws the one as far from its meridian, at %d", (m) => {
+        const turned = atMeridian(map, m);
+        for (const lon of [-180, -91, 10, 179])
+          for (const lat of [-50, 20]) {
+            const [p, q] = [turned.project(lon, lat)!, map.project(wrapLon(lon - m + map.meridian), lat)!];
+            expect(p).toEqual(q);
+          }
+      });
+
+      it.each([-180, -72.5, 100, 180])("keeps a loop around the globe free of jumps, at %d", (m) => {
+        // Half a degree at 20° S, on tracks that pass every longitude and both ends of the longitude range.
+        const line = Array.from({ length: 721 }, (_, k): LonLat => [wrapLon(k * 0.5 - 180), -20]);
+        const steps = (runs: Run[]) =>
+          runs.flatMap(({ points }) => points.slice(1).map((p, k) => Math.hypot(p[0] - points[k][0], p[1] - points[k][1])));
+        const [own, turned] = [steps(map.runs(line)), steps(atMeridian(map, m).runs(line))];
+        // A segment may end exactly on a cut, so one at each of the four cuts may be counted on either side.
+        expect(Math.abs(turned.length - own.length)).toBeLessThanOrEqual(4);
+        expect(Math.max(...turned)).toBeLessThan(1.05 * Math.max(...own));
+      });
+
+      it("moves the branch points of the scale factor with the map", () => {
+        const turned = atMeridian(map, 100);
+        const at = (lon: number, m: Projection) => logScale(toUnit(lon, 25), m.branchPoints);
+        expect(at(12, turned)).toBeCloseTo(at(12 - 100 + map.meridian, map), 12);
+      });
     });
   });
 

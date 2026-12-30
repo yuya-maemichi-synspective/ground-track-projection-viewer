@@ -1,11 +1,17 @@
 import { useState, type ReactNode } from "react";
-import { INPUT_RANGES, NOTE_WINDOW_HOURS, type DrawForm } from "./draw";
+import { INPUT_RANGES, MERIDIAN_RANGE, NOTE_WINDOW_HOURS, type DrawForm } from "./draw";
 import { MAPS, type MapId } from "./geo/maps";
 import type { DrawnTrack } from "./render/cell";
 import { trackStats } from "./track/build";
 
 /** The longest step, in seconds, at which the technical note (report.md) checks that σ_ls barely changes. */
 const NOTE_MAX_STEP_S = 30;
+
+/** What lies on each map's meridian, as the panel says it. */
+const MERIDIAN_NOTES: Record<MapId, string> = {
+  lee: "the vertical edge, with a singular point at each end,",
+  peirce: "the singular point right of the north pole",
+};
 
 /**
  * The control panel: map, TLE and window inputs, status, the playback slot and the per-satellite table. It can be
@@ -34,7 +40,7 @@ export function Panel({
   playback: ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState(false);
-  const field = (key: keyof DrawForm) => ({
+  const field = (key: Exclude<keyof DrawForm, "meridians">) => ({
     value: form[key],
     onChange: (e: { target: { value: string } }) => onChange({ ...form, [key]: e.target.value }),
   });
@@ -54,6 +60,24 @@ export function Panel({
           </option>
         ))}
       </select>
+      <div className="fields">
+        <label htmlFor="meridian">Meridian</label>
+        <input
+          id="meridian"
+          type="number"
+          min={MERIDIAN_RANGE[0]}
+          max={MERIDIAN_RANGE[1]}
+          step="5"
+          aria-describedby="meridian-note"
+          value={form.meridians[form.map]}
+          onChange={(e) => onChange({ ...form, meridians: { ...form.meridians, [form.map]: e.target.value } })}
+        />
+        <span>°E</span>
+      </div>
+      <p id="meridian-note" className="note">
+        Turns the globe under the map: {MERIDIAN_NOTES[form.map]} is at this longitude (west is negative; default{" "}
+        {MAPS[form.map].meridian}).
+      </p>
       <label htmlFor="tle">Two-line elements (name line optional)</label>
       <textarea id="tle" spellCheck={false} {...field("tle")} />
       <label htmlFor="start">Start, RFC 3339 (blank = newest TLE epoch)</label>

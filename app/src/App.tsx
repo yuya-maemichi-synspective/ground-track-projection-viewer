@@ -12,13 +12,14 @@ import {
 } from "./draw";
 import { createDrawClient, type DrawClient } from "./drawClient";
 import { MAPS, type MapId } from "./geo/maps";
+import { atMeridian } from "./geo/projection";
 import { MapCanvas, type MapHandle } from "./MapCanvas";
 import { Panel } from "./Panel";
 import { Playback } from "./Playback";
 import { hasPoints } from "./track/build";
 
-// The map and the step, in seconds, of the request the drawing was computed for.
-type Drawn = Drawing & { id: number; map: MapId; dt: number };
+// The map, its meridian and the step, in seconds, of the request the drawing was computed for.
+type Drawn = Drawing & { id: number; map: MapId; meridian: number; dt: number };
 
 /** How long input must pause before the tracks are redrawn, in ms. */
 const REDRAW_DELAY_MS = 300;
@@ -76,6 +77,7 @@ export default function App() {
             ...appendChunk(prev?.id === id ? prev : opened, part),
             id,
             map: request.map,
+            meridian: request.meridian,
             dt: request.dt,
           }));
         });
@@ -118,13 +120,16 @@ export default function App() {
   const shown = useMemo(() => drawn?.tracks.filter(hasPoints) ?? [], [drawn]);
   // A trimmed track has had points, so the clock keeps running even after drops leave nothing to draw.
   const playable = drawn?.tracks.some((t) => t.trimmed || hasPoints(t)) ?? false;
+  // The map of the drawing, not of the form: until a drawing's first chunk arrives, the map before it stays.
+  const mapId = drawn?.map ?? INITIAL_FORM.map;
+  const meridian = drawn?.meridian ?? MAPS[mapId].meridian;
+  const drawnMap = useMemo(() => atMeridian(MAPS[mapId], meridian), [mapId, meridian]);
   const drawnId = drawn?.id ?? 0;
   const onTime = useCallback((ms: number) => showTime(drawnId, ms), [showTime, drawnId]);
 
   return (
     <>
-      {/* The map of the drawing, not of the form: until a drawing's first chunk arrives, the map before it stays. */}
-      <MapCanvas ref={map} map={MAPS[drawn?.map ?? INITIAL_FORM.map]} tracks={shown} />
+      <MapCanvas ref={map} map={drawnMap} tracks={shown} />
       <Panel
         form={form}
         onChange={setForm}
