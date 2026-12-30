@@ -11,15 +11,14 @@ import {
   type DrawRequest,
 } from "./draw";
 import { createDrawClient, type DrawClient } from "./drawClient";
-import { MAPS, type MapId } from "./geo/maps";
-import { atMeridian } from "./geo/projection";
+import { MAPS, orientedMap, type MapId, type Orientation } from "./geo/maps";
 import { MapCanvas, type MapHandle } from "./MapCanvas";
 import { Panel } from "./Panel";
 import { Playback } from "./Playback";
 import { hasPoints } from "./track/build";
 
-// The map, its meridian and the step, in seconds, of the request the drawing was computed for.
-type Drawn = Drawing & { id: number; map: MapId; meridian: number; dt: number };
+// The map, its orientation and the step, in seconds, of the request the drawing was computed for.
+type Drawn = Drawing & { id: number; map: MapId; orientation: Orientation; dt: number };
 
 /** How long input must pause before the tracks are redrawn, in ms. */
 const REDRAW_DELAY_MS = 300;
@@ -77,7 +76,7 @@ export default function App() {
             ...appendChunk(prev?.id === id ? prev : opened, part),
             id,
             map: request.map,
-            meridian: request.meridian,
+            orientation: request.orientation,
             dt: request.dt,
           }));
         });
@@ -122,8 +121,8 @@ export default function App() {
   const playable = drawn?.tracks.some((t) => t.trimmed || hasPoints(t)) ?? false;
   // The map of the drawing, not of the form: until a drawing's first chunk arrives, the map before it stays.
   const mapId = drawn?.map ?? INITIAL_FORM.map;
-  const meridian = drawn?.meridian ?? MAPS[mapId].meridian;
-  const drawnMap = useMemo(() => atMeridian(MAPS[mapId], meridian), [mapId, meridian]);
+  const { meridian, turn } = drawn?.orientation ?? MAPS[mapId];
+  const drawnMap = useMemo(() => orientedMap(mapId, { meridian, turn }), [mapId, meridian, turn]);
   const drawnId = drawn?.id ?? 0;
   const onTime = useCallback((ms: number) => showTime(drawnId, ms), [showTime, drawnId]);
 

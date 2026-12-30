@@ -9,8 +9,8 @@ const NOTE_MAX_STEP_S = 30;
 
 /** What lies on each map's meridian, as the panel says it. */
 const MERIDIAN_NOTES: Record<MapId, string> = {
-  lee: "the vertical edge, with a singular point at each end,",
-  peirce: "the singular point right of the north pole",
+  lee: "the edge drawn upright at 0° turn, with a singular point at each end,",
+  peirce: "one of the four singular points",
 };
 
 /**
@@ -40,7 +40,7 @@ export function Panel({
   playback: ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState(false);
-  const field = (key: Exclude<keyof DrawForm, "meridians">) => ({
+  const field = (key: Exclude<keyof DrawForm, "meridians" | "turns">) => ({
     value: form[key],
     onChange: (e: { target: { value: string } }) => onChange({ ...form, [key]: e.target.value }),
   });
@@ -73,10 +73,23 @@ export function Panel({
           onChange={(e) => onChange({ ...form, meridians: { ...form.meridians, [form.map]: e.target.value } })}
         />
         <span>°E</span>
+        <label htmlFor="turn">Turn</label>
+        <select
+          id="turn"
+          value={form.turns[form.map]}
+          onChange={(e) => onChange({ ...form, turns: { ...form.turns, [form.map]: Number(e.target.value) } })}
+        >
+          {MAPS[form.map].turns.map((t) => (
+            <option key={t} value={t}>
+              {t}°
+            </option>
+          ))}
+        </select>
+        <span>CCW</span>
       </div>
       <p id="meridian-note" className="note">
-        Turns the globe under the map: {MERIDIAN_NOTES[form.map]} is at this longitude (west is negative; default{" "}
-        {MAPS[form.map].meridian}).
+        The meridian turns the globe under the map: {MERIDIAN_NOTES[form.map]} is at this longitude (west is negative; default{" "}
+        {MAPS[form.map].meridian}). The turn rotates the drawing counter-clockwise.
       </p>
       <label htmlFor="tle">Two-line elements (name line optional)</label>
       <textarea id="tle" spellCheck={false} {...field("tle")} />

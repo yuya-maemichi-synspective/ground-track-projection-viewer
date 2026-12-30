@@ -22,6 +22,10 @@ export type Projection = {
   name: string;
   /** The longitude (degrees) of a branch point, which tells how the map is turned about the Earth's axis. */
   meridian: number;
+  /** The angle (degrees, counter-clockwise) the plane is turned by from the map's own position. */
+  turn: number;
+  /** The angles below 180° the plane can be turned by; a half turn draws the same tiling. */
+  turns: readonly number[];
   /** One image of the point at longitude `lon` and latitude `lat` (degrees), or null where it is undefined. */
   project(lon: number, lat: number): Point | null;
   /** Images of a polyline on the sphere, in runs of at least two points. */
@@ -73,6 +77,57 @@ export function atMeridian(map: Projection, meridian: number): Projection {
     project: (lon, lat) => map.project(back(lon), lat),
     runs: (line) => map.runs(line.map(([lon, lat]) => [back(lon), lat])),
     branchPoints: map.branchPoints.map(([x, y, z]) => [x * cos - y * sin, x * sin + y * cos, z]),
+  };
+}
+
+/** The point `p` turned counter-clockwise about the origin by `degrees`. */
+export function turnPoint([x, y]: Point, degrees: number): Point {
+  const [cos, sin] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
+  return [x * cos - y * sin, x * sin + y * cos];
+}
+
+/**
+ * The map with its plane turned by one of its `turns` from its own position; the given map itself when it already is.
+ * The sphere under it, and so every speed figure, stays as it is. A turned unit cell is no longer a rectangle along the
+ * axes, so another is found: its sides are the shortest translations of the tiling along each axis, which exist only at
+ * certain angles, and its transforms are the images of a point that differ by more than those translations.
+ */
+export function turned(map: Projection, turn: number): Projection {
+  const by = turn - map.turn;
+  if (by === 0) return map;
+  if (!map.turns.includes(turn)) throw new RangeError(`${map.name} cannot be turned by ${turn}°.`);
+  const r = (p: Point) => turnPoint(p, by);
+  const [w, h] = [map.cell.x1 - map.cell.x0, map.cell.y1 - map.cell.y0];
+  // Every transform is z ↦ ±z + t. The images near the origin, as the sign and the turned t.
+  const steps = [-2, -1, 0, 1, 2];
+  const images = map.transforms.flatMap((m) => {
+    const [t, u] = [m([0, 0]), m([1, 0])];
+    return steps.flatMap((i) =>
+      steps.map((j) => ({ sign: u[0] > t[0] ? 1 : -1, t: r([t[0] + i * w, t[1] + j * h]) })),
+    );
+  });
+  const EPS = 1e-9 * Math.max(w, h);
+  /** The shortest translation along axis `a`. */
+  const period = (a: 0 | 1) =>
+    Math.min(...images.filter(({ sign, t }) => sign === 1 && Math.abs(t[1 - a]) < EPS && t[a] > EPS).map(({ t }) => t[a]));
+  const [W, H] = [period(0), period(1)];
+  const whole = (d: number, side: number) => Math.abs(d - side * Math.round(d / side)) < EPS;
+  const kept: typeof images = [];
+  // The nearest to the origin first, so the images stay near the cell.
+  for (const m of images.sort((a, b) => Math.hypot(...a.t) - Math.hypot(...b.t)))
+    if (!kept.some((k) => k.sign === m.sign && whole(k.t[0] - m.t[0], W) && whole(k.t[1] - m.t[1], H))) kept.push(m);
+  return {
+    ...map,
+    turn,
+    project: (lon, lat) => {
+      const p = map.project(lon, lat);
+      return p && r(p);
+    },
+    runs: (line) => map.runs(line).map(({ points, first }) => ({ points: points.map(r), first })),
+    cell: { x0: 0, x1: W, y0: 0, y1: H },
+    transforms: kept.map(({ sign, t }) => ([x, y]: Point): Point => [sign * x + t[0], sign * y + t[1]]),
+    outlines: map.outlines.map((line) => line.map(r)),
+    home: { ...map.home, center: r(map.home.center) },
   };
 }
 
@@ -169,6 +224,51 @@ if (import.meta.vitest) {
         const turned = atMeridian(map, 100);
         const at = (lon: number, m: Projection) => logScale(toUnit(lon, 25), m.branchPoints);
         expect(at(12, turned)).toBeCloseTo(at(12 - 100 + map.meridian, map), 12);
+      });
+    });
+  });
+
+  describe("turned", async () => {
+    const { MAPS } = await import("./maps");
+    const near = (p: Point, q: Point) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-9;
+    /** The images of the point with image `p`, turned by `by`, that lie within `half` of the origin on both axes. */
+    const images = (map: Projection, p: Point, half: number, by = 0) => {
+      // The corners of the turned square lie farther out, by less than half.
+      const reach = 1.5 * half;
+      const window = { x0: -reach, x1: reach, y0: -reach, y1: reach };
+      return map.transforms
+        .flatMap((m) => {
+          const [x, y] = m(p);
+          return cellShifts(boundsOf([[x, y]]), window, map.cell).map(([dx, dy]) => turnPoint([x + dx, y + dy], by));
+        })
+        .filter(([x, y]) => Math.abs(x) <= half && Math.abs(y) <= half);
+    };
+
+    describe.each(Object.values(MAPS))("$name", (map) => {
+      it("is the map itself when not turned", () => {
+        expect(turned(map, 0)).toBe(map);
+      });
+
+      it("refuses an angle at which the tiling has no cell along the axes", () => {
+        expect(() => turned(map, 10)).toThrow(RangeError);
+      });
+
+      it.each(map.turns.filter((t) => t !== 0))("draws the same tiling, turned by %d°, with every image once", (t) => {
+        const m = turned(map, t);
+        const [lon, lat] = [10, 40];
+        const drawn = images(m, m.project(lon, lat)!, 11);
+        const expected = images(map, map.project(lon, lat)!, 11, t);
+        // The turned square is cut from a larger one, so compare inside the circle both cover.
+        const inside = (all: Point[]) => all.filter((p) => Math.hypot(...p) < 10.5);
+        expect(inside(drawn).length).toBeGreaterThan(20);
+        expect(inside(drawn)).toHaveLength(inside(expected).length);
+        for (const p of inside(drawn)) expect(expected.some((q) => near(p, q))).toBe(true);
+      });
+
+      it.each(map.turns)("keeps the area each copy of the sphere takes, at %d°", (t) => {
+        const area = ({ cell, transforms }: Projection) =>
+          ((cell.x1 - cell.x0) * (cell.y1 - cell.y0)) / transforms.length;
+        expect(area(turned(map, t))).toBeCloseTo(area(map), 9);
       });
     });
   });

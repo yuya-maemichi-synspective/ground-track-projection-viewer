@@ -74,6 +74,8 @@ export function crossesCut(lon0: number, lat0: number, lon1: number, lat1: numbe
 export const PEIRCE: Projection = {
   name: "Peirce quincuncial",
   meridian: 0,
+  turn: 0,
+  turns: [0, 45, 90, 135],
   project: peirce,
   runs: (line) => splitAtCuts(line, peirce, crossesCut),
   cell: { x0: -1, x1: 3, y0: -1, y1: 3 },

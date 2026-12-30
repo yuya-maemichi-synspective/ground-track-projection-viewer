@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
-import type { Projection } from "./geo/projection";
+import { turnPoint, type Projection } from "./geo/projection";
 import type { DrawnTrack } from "./render/cell";
 import type { View } from "./render/frame";
 import { createScene, type Scene } from "./render/scene";
@@ -10,7 +10,8 @@ export type MapHandle = { showTime(ms: number | null): void };
 /**
  * The full-window map canvas. The canvas, its view and its event handling live in a Scene outside React; React
  * only hands it the map and the tracks, which must have been built for that map. Another map gets another Scene, which
- * opens on that map's home view, or on the view as it was when only the map's meridian differs.
+ * opens on that map's home view, or on the same part of the map when only its
+ * orientation differs.
  */
 export function MapCanvas({
   map,
@@ -23,13 +24,19 @@ export function MapCanvas({
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<Scene | null>(null);
-  const left = useRef<{ name: string; view: View } | null>(null);
+  const left = useRef<{ map: Projection; view: View } | null>(null);
 
   useEffect(() => {
-    const scene = createScene(canvasRef.current!, map, left.current?.name === map.name ? left.current.view : undefined);
+    let from: View | undefined;
+    if (left.current?.map.name === map.name) {
+      const { view, map: before } = left.current;
+      const [x, y] = turnPoint([view.x, view.y], map.turn - before.turn);
+      from = { x, y, px: view.px };
+    }
+    const scene = createScene(canvasRef.current!, map, from);
     sceneRef.current = scene;
     return () => {
-      left.current = { name: map.name, view: scene.dispose() };
+      left.current = { map, view: scene.dispose() };
       sceneRef.current = null;
     };
   }, [map]);

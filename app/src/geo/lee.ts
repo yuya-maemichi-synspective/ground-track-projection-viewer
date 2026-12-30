@@ -132,6 +132,8 @@ function unfold(line: readonly LonLat[]): Run[] {
 export const OBLIQUE_LEE: Projection = {
   name: "Lee tetrahedral, oblique",
   meridian: MERIDIAN,
+  turn: 0,
+  turns: [0, 30, 60, 90, 120, 150],
   project: lee,
   runs: unfold,
   cell: CELL,
