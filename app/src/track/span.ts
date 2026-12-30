@@ -113,6 +113,7 @@ if (import.meta.vitest) {
       marks: [{ at: [from, 0], t: from }],
       first: [from, 0],
       speeds: { logs: { n: 0, mean: 0, m2: 0 }, far: { n: 0, mean: 0, m2: 0 } },
+      bins: new Uint16Array(),
     });
     const chunks = [chunk(0, 10), chunk(10, 20), chunk(20, 30)];
 

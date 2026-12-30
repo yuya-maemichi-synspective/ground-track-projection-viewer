@@ -124,6 +124,7 @@ The Natural Earth coastlines stay in the public domain, and the libraries bundle
 | sub-satellite point | `subpoint` |
 | map | `Projection`, `MAPS` |
 | apparent speed s_k, σ_ls, CV_ε | `speedMoments`, `speedStats` (`sigmaLs`, `cvEps`) |
+| density of the fleet's time on the sphere | `densityOf` (*Fleet density* in the panel) |
 | cone point | `branchPoints` of a `Projection` |
 | cut (Peirce) | `crossesCut` |
 | a track between two cuts | piece: `Piece`, `splitAtCuts` |

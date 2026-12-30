@@ -1,8 +1,11 @@
 import { test } from "vitest";
+import { inverseRaster } from "../geo/inverse";
 import { MAPS } from "../geo/maps";
+import { createHeatComputation, HEAT_SIDE } from "../heat";
 import { epochMs, propagate, toSatRec } from "../orbit/propagate";
 import { parseTle, SAMPLE_TLE } from "../orbit/tle";
 import { buildChunk, chunkRanges, type Window } from "./build";
+import { countBins } from "./occupancy";
 
 // The worker's whole job at the largest window measured so far: 48 h × 1 s for the three sample satellites, cut
 // into chunks as the worker cuts them. Each benchmark covers every chunk of every satellite, so its time is the
@@ -35,6 +38,30 @@ test("worker, 48 h × 1 s, three satellites", async ({ bench }) => {
       for (const p of parts) structuredClone(p);
     }),
     // A pass takes up to seconds, so five keep the run under a minute.
+    { time: 0, iterations: 5, warmupTime: 0, warmupIterations: 1 },
+  );
+});
+
+test("heat map worker, 48 h × 1 s, three satellites", async ({ bench }) => {
+  const orientation = { meridian: MAPS.lee.meridian, turn: 0 };
+  const chunks = ranges.flatMap((range) => recs.map((rec) => buildChunk(rec, MAPS.lee, w, range)));
+  const counts = countBins(chunks);
+  const compute = createHeatComputation();
+  await bench.compare(
+    bench("countBins (on the UI thread)", () => {
+      countBins(chunks);
+    }),
+    bench("inverse of oblique Lee (once per map)", () => {
+      inverseRaster(MAPS.lee, HEAT_SIDE);
+    }),
+    bench("inverse of Peirce (once per map)", () => {
+      inverseRaster(MAPS.peirce, HEAT_SIDE);
+    }),
+    ...[2, 4, 8].map((sigma) =>
+      bench(`density at ${sigma}° on the inverse held`, () => {
+        compute({ map: "lee", orientation, counts, sigma });
+      }),
+    ),
     { time: 0, iterations: 5, warmupTime: 0, warmupIterations: 1 },
   );
 });

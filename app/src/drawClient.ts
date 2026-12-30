@@ -20,8 +20,8 @@ export type DrawClient = {
   dispose(): void;
 };
 
-/** The part of Worker the client uses, so tests can stand in for it. */
-export type WorkerLike = Pick<Worker, "postMessage" | "terminate" | "onmessage" | "onerror">;
+/** The part of Worker a client uses to post messages of type M, so tests can stand in for it. */
+export type WorkerLike<M = DrawCommand> = Pick<Worker, "terminate" | "onmessage" | "onerror"> & { postMessage(message: M): void };
 
 const spawnDrawWorker = (): WorkerLike =>
   new Worker(new URL("./draw.worker.ts", import.meta.url), { type: "module", name: "draw" });

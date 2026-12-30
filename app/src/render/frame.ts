@@ -77,7 +77,7 @@ const viewRect = ({ x, y }: View, { width, height }: HTMLCanvasElement, s: numbe
 
 /**
  * Fills the canvas with the pattern of the map's unit cell rendered at `patternScale`, positioned and stretched for
- * the view.
+ * the view, over the paper or a heat map. The heat map is a unit cell too, on a grid of its own.
  */
 export function drawMap(
   ctx: CanvasRenderingContext2D,
@@ -87,19 +87,23 @@ export function drawMap(
   view: View,
   dpr: number,
   theme: Theme,
+  heat: { pattern: CanvasPattern; scale: Scale } | null,
 ) {
   const s = view.px * dpr;
   const { width: W, height: H } = ctx.canvas;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = theme.bg;
+  ctx.fillStyle = theme.paper;
   ctx.fillRect(0, 0, W, H);
   // Pattern pixel (0, 0) is map point (x0, y1).
   const tx = W / 2 + (cell.x0 - view.x) * s;
   const ty = H / 2 - (cell.y1 - view.y) * s;
   ctx.setTransform(1, 0, 0, 1, tx, ty);
-  pattern.setTransform(new DOMMatrix().scaleSelf(s / patternScale.x, s / patternScale.y));
-  ctx.fillStyle = pattern;
-  ctx.fillRect(-tx, -ty, W, H);
+  for (const layer of [heat, { pattern, scale: patternScale }]) {
+    if (!layer) continue;
+    layer.pattern.setTransform(new DOMMatrix().scaleSelf(s / layer.scale.x, s / layer.scale.y));
+    ctx.fillStyle = layer.pattern;
+    ctx.fillRect(-tx, -ty, W, H);
+  }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 

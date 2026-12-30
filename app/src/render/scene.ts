@@ -1,5 +1,6 @@
 import { COASTLINE } from "../geo/coast";
 import type { Point, Projection } from "../geo/projection";
+import type { Heat } from "../heat";
 import { periodMs, subpoint } from "../orbit/propagate";
 import { spanOf } from "../track/span";
 import {
@@ -9,11 +10,14 @@ import {
   readTheme,
   renderCell,
   renderCellBase,
+  startsOnly,
+  type CellTrack,
   type DrawnTrack,
   type Scale,
   type Theme,
 } from "./cell";
 import { cellScale, clampPx, drawEmphasis, drawMap, drawPositions, initialPx, minPx, moveView, type View } from "./frame";
+import { paintHeat, readHeat, type HeatReading } from "./heat";
 
 /** The imperative map: owns the canvas, the view, the rendered unit cell and the pointer interaction. */
 export type Scene = {
@@ -24,6 +28,13 @@ export type Scene = {
   setTracks(tracks: readonly DrawnTrack[]): void;
   /** Sets the time (Unix ms) of the current-position markers, or hides them with null. */
   setTime(ms: number | null): void;
+  /**
+   * Draws a heat map made for the scene's map under the lines, or none. While there is one, the coastlines are drawn
+   * stronger and the singular points marked.
+   */
+  setHeat(heat: Heat | null): void;
+  /** Shows or hides the whole window's faded tracks; the start squares and the trail behind the clock stay. */
+  setFadedTracks(shown: boolean): void;
   /** Removes every listener the scene registered, and returns the view it was left at. */
   dispose(): View;
 };
@@ -36,9 +47,15 @@ const REBUILD_SLICE_MS = 8;
  * device-pixel ratio or new set of tracks, and grows as the tracks gain chunks; panning is a single pattern fill; the
  * trail behind the clock is drawn over it every frame, and current positions take one SGP4 evaluation per satellite per
  * frame. A rebuild runs on a spare cell a few chunk positions per frame, while the old cell, stretched to the view,
- * stands in until the new one is done.
+ * stands in until the new one is done. `onReading` gets what the heat map says under the pointer at every redraw, or
+ * null without either.
  */
-export function createScene(canvas: HTMLCanvasElement, map: Projection, from?: View): Scene {
+export function createScene(
+  canvas: HTMLCanvasElement,
+  map: Projection,
+  from?: View,
+  onReading?: (reading: HeatReading | null) => void,
+): Scene {
   const ctx = canvas.getContext("2d")!;
   const coast = COASTLINE.flatMap((line) => map.runs(line).map((r) => r.points));
   let cell = document.createElement("canvas");
@@ -55,6 +72,22 @@ export function createScene(canvas: HTMLCanvasElement, map: Projection, from?: V
   // The rebuild in progress on the spare cell: its scale, ratio and theme, and the chunk positions drawn so far.
   let rebuilding: { scale: Scale; dpr: number; theme: Theme; drawn: number } | null = null;
   let rebuildRaf = 0;
+  let heat: Heat | null = null;
+  let heatLayer: { pattern: CanvasPattern; scale: Scale } | null = null;
+  let fadedTracks = true;
+  // Where the pointer last was, for the reading of the heat map.
+  let hovered: Point | null = null;
+  const shown = (part: CellTrack[]) => (fadedTracks ? part : startsOnly(part));
+  // The heat map is a pattern of its own rather than a part of the cell, so a new one redraws no line.
+  const paint = () => {
+    heatLayer = heat && {
+      pattern: ctx.createPattern(paintHeat(heat, readTheme()), "repeat")!,
+      scale: {
+        x: heat.raster.width / (map.cell.x1 - map.cell.x0),
+        y: heat.raster.height / (map.cell.y1 - map.cell.y0),
+      },
+    };
+  };
   const dpr = () => window.devicePixelRatio || 1;
   const floor = () => minPx(innerWidth, innerHeight, map);
 
@@ -66,7 +99,7 @@ export function createScene(canvas: HTMLCanvasElement, map: Projection, from?: V
     rebuilding = null;
     if (!pattern) return;
     const r = { dpr: dpr(), theme: readTheme(), drawn: 0, scale: cellScale(view.px * dpr(), map) };
-    renderCellBase(spare, map, r.scale, r.dpr, r.theme, coast);
+    renderCellBase(spare, map, r.scale, r.dpr, r.theme, coast, heat !== null);
     rebuilding = r;
     rebuildRaf = requestAnimationFrame(continueRebuild);
   };
@@ -85,7 +118,7 @@ export function createScene(canvas: HTMLCanvasElement, map: Projection, from?: V
     const start = performance.now();
     const positions = Math.max(0, ...tracks.map((tr) => tr.chunks.length));
     while (r.drawn < positions && performance.now() - start < REBUILD_SLICE_MS) {
-      appendToCell(spare, map, r.scale, r.dpr, r.theme, positionsOf(tracks, r.drawn, r.drawn + 1));
+      appendToCell(spare, map, r.scale, r.dpr, r.theme, shown(positionsOf(tracks, r.drawn, r.drawn + 1)));
       r.drawn++;
     }
     if (r.drawn < positions) {
@@ -106,10 +139,11 @@ export function createScene(canvas: HTMLCanvasElement, map: Projection, from?: V
       theme = readTheme();
       patternDpr = dpr();
       patternScale = cellScale(view.px * patternDpr, map);
-      renderCell(cell, map, patternScale, patternDpr, theme, coast, tracks);
+      renderCell(cell, map, patternScale, patternDpr, theme, coast, shown(positionsOf(tracks, 0, Infinity)), heat !== null);
       pattern = ctx.createPattern(cell, "repeat")!;
     } else if ((rebuilding?.dpr ?? patternDpr) !== dpr()) rebuild();
-    drawMap(ctx, map, pattern, patternScale, view, dpr(), theme);
+    drawMap(ctx, map, pattern, patternScale, view, dpr(), theme, heatLayer);
+    onReading?.(heat && hovered && readHeat(heat, map, [view.x + hovered[0] / view.px, view.y - hovered[1] / view.px]));
     if (timeMs === null) return;
     const t = timeMs;
     const spans = tracks.map((tr) => {
@@ -149,12 +183,22 @@ export function createScene(canvas: HTMLCanvasElement, map: Projection, from?: V
   // The view moves by the step since the last event, so a finger can join or leave without a jump.
   const pointers = new Map<number, Point>();
   const pointOf = (e: PointerEvent): Point => [e.clientX - innerWidth / 2, e.clientY - innerHeight / 2];
+  const hover = (p: Point | null) => {
+    hovered = p;
+    if (heat) drawSoon();
+  };
+  // A finger leaves the map whenever it is lifted, so what it tapped stays read.
+  const onPointerLeave = (e: PointerEvent) => {
+    if (e.pointerType !== "touch") hover(null);
+  };
   const onPointerDown = (e: PointerEvent) => {
     pointers.set(e.pointerId, pointOf(e));
+    hover(pointOf(e));
     canvas.setPointerCapture(e.pointerId);
     canvas.classList.add("dragging");
   };
   const onPointerMove = (e: PointerEvent) => {
+    hover(pointOf(e));
     if (!pointers.has(e.pointerId)) return;
     const from = [...pointers.values()];
     pointers.set(e.pointerId, pointOf(e));
@@ -188,12 +232,14 @@ export function createScene(canvas: HTMLCanvasElement, map: Projection, from?: V
   };
   const scheme = matchMedia("(prefers-color-scheme: dark)");
   const onScheme = () => {
+    paint();
     rebuild();
     draw();
   };
 
   canvas.addEventListener("pointerdown", onPointerDown);
   canvas.addEventListener("pointermove", onPointerMove);
+  canvas.addEventListener("pointerleave", onPointerLeave);
   canvas.addEventListener("pointerup", onPointerEnd);
   // A drag also ends when the browser takes the pointer over (a touch scroll, a system gesture) or loses capture.
   canvas.addEventListener("pointercancel", onPointerEnd);
@@ -216,10 +262,24 @@ export function createScene(canvas: HTMLCanvasElement, map: Projection, from?: V
       if (rebuilding) {
         if (passed(rebuilding)) rebuild();
       } else if (added && pattern && patternDpr === dpr()) {
-        appendToCell(cell, map, patternScale, patternDpr, theme, added);
+        appendToCell(cell, map, patternScale, patternDpr, theme, shown(added));
         // A pattern holds a copy of the cell as it was, so it is made again.
         pattern = ctx.createPattern(cell, "repeat")!;
       } else rebuild();
+      draw();
+    },
+    setHeat(next) {
+      if (next === heat) return;
+      const switched = (next === null) !== (heat === null);
+      heat = next;
+      paint();
+      if (switched) rebuild();
+      draw();
+    },
+    setFadedTracks(next) {
+      if (next === fadedTracks) return;
+      fadedTracks = next;
+      rebuild();
       draw();
     },
     setTime(ms) {
@@ -231,6 +291,7 @@ export function createScene(canvas: HTMLCanvasElement, map: Projection, from?: V
       cancelAnimationFrame(rebuildRaf);
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
+      canvas.removeEventListener("pointerleave", onPointerLeave);
       canvas.removeEventListener("pointerup", onPointerEnd);
       canvas.removeEventListener("pointercancel", onPointerEnd);
       canvas.removeEventListener("lostpointercapture", onPointerEnd);

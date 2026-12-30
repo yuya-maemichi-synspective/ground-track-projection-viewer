@@ -3,6 +3,7 @@ import type { LonLat, Point, Projection } from "../geo/projection";
 import { epochMs, inclinationDeg, propagate, subpoint, toSatRec } from "../orbit/propagate";
 import { parseTle, SAMPLE_TLE } from "../orbit/tle";
 import { timeMarks } from "./marks";
+import { binsOf } from "./occupancy";
 import { mergeMoments, NO_SPEEDS, speedMoments, speedStats, type SpeedMoments, type SpeedStats } from "./stats";
 
 /** The grid chunks are cut on: start (Unix ms), step (seconds) and mark interval (seconds). */
@@ -27,6 +28,8 @@ export type TrackChunk = {
   /** Position at the chunk's first sample that propagated and projected, or null if none did. */
   first: Point | null;
   speeds: SpeedMoments;
+  /** The bin of the sphere under each sample from `from` up to, not including, `to`. */
+  bins: Uint16Array;
 };
 
 /** What a satellite's track is drawn for, known before any chunk is computed. */
@@ -82,6 +85,8 @@ export function buildChunk(rec: SatRec, map: Projection, w: Window, [from, to]: 
     marks,
     first: firstProjected(map, samples.points),
     speeds: speedMoments(samples, w.dt, map.branchPoints),
+    // The step at `to` is also the first of the next chunk, which counts it.
+    bins: binsOf(samples.t.at(-1) === to * w.dt ? samples.points.slice(0, -1) : samples.points),
   };
 }
 
@@ -214,6 +219,28 @@ if (import.meta.vitest) {
       expect([merged.logs.n, merged.far.n]).toEqual([once.logs.n, once.far.n]);
       expect(speedStats(merged).sigmaLs).toBeCloseTo(speedStats(once).sigmaLs, 12);
       expect(speedStats(merged).cvEps).toBeCloseTo(speedStats(once).cvEps, 12);
+    });
+
+    it("bins every step of the whole window once, whatever the step", () => {
+      for (const dt of [10, 7, 2.3]) {
+        const win = { ...w, dt };
+        const chunks = build(recs[0], win).chunks;
+        expect(chunks.flatMap((c) => [...c.bins])).toEqual([...whole(recs[0], win).bins]);
+        expect(chunks.reduce((n, c) => n + c.bins.length, 0)).toBe(ranges(win).at(-1)![1]);
+      }
+    });
+
+    it("bins the time by latitude as a circular orbit spends it", () => {
+      // Over many revolutions a circular orbit is below geocentric latitude φ for ½ + asin(sin φ / sin i) / π of the time.
+      const RAD = Math.PI / 180;
+      const win = { ...w, dt: 30 };
+      const chunks = chunkRanges(win, 0, win.t0ms + 48 * 3600_000).map((r) => buildChunk(recs[1], PEIRCE, win, r));
+      const rows = chunks.flatMap((c) => [...c.bins]).map((b) => Math.floor(b / 360));
+      for (const lat of [-50, -30, 0, 20, 45]) {
+        const geocentric = Math.atan((1 - 0.00669438) * Math.tan(lat * RAD));
+        const expected = 0.5 + Math.asin(Math.sin(geocentric) / Math.sin(51.6 * RAD)) / Math.PI;
+        expect(rows.filter((r) => r < lat + 90).length / rows.length).toBeCloseTo(expected, 2);
+      }
     });
 
     it("splits a sun-synchronous track at the cuts about 2.1 times per orbit", () => {
