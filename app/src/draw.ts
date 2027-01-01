@@ -406,6 +406,7 @@ if (import.meta.vitest) {
         marks: [],
         first: [0, 0] as [number, number],
         speeds: NO_SPEEDS,
+        bins: new Uint16Array(),
       }));
       const track = (color: string) => ({ name: color, rec: {} as SatRec, inclination: 0, color, chunks, trimmed: false });
       return { tracks: [track("red"), track("blue")], fromMs: 0, untilMs: hours * H };

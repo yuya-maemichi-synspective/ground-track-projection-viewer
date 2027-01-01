@@ -12,10 +12,15 @@ import {
 } from "./draw";
 import { createDrawClient, type DrawClient } from "./drawClient";
 import { MAPS, orientedMap, type MapId, type Orientation } from "./geo/maps";
+import type { Heat } from "./heat";
+import { createHeatClient, type HeatClient } from "./heatClient";
+import { HeatLegend, type LegendHandle } from "./HeatLegend";
 import { MapCanvas, type MapHandle } from "./MapCanvas";
-import { Panel } from "./Panel";
+import { Panel, type HeatSettings } from "./Panel";
 import { Playback } from "./Playback";
+import type { HeatReading } from "./render/heat";
 import { hasPoints } from "./track/build";
+import { countBins } from "./track/occupancy";
 
 // The map, its orientation and the step, in seconds, of the request the drawing was computed for.
 type Drawn = Drawing & { id: number; map: MapId; orientation: Orientation; dt: number };
@@ -29,6 +34,11 @@ export default function App() {
   const [drawn, setDrawn] = useState<Drawn | null>(null);
   // Kept here rather than in Playback, which remounts per drawing, so the chosen speed survives a redraw.
   const [speed, setSpeed] = useState(60);
+  const [heatSettings, setHeatSettings] = useState<HeatSettings>({ shown: false, sigma: 4, tracks: false });
+  // The newest heat map and the id of the drawing it was computed for.
+  const [heat, setHeat] = useState<{ id: number; heat: Heat } | null>(null);
+  const heatClient = useRef<HeatClient | null>(null);
+  const legend = useRef<LegendHandle>(null);
   const [status, setStatus] = useState("");
   const [computing, startTransition] = useTransition();
   const client = useRef<DrawClient | null>(null);
@@ -124,18 +134,54 @@ export default function App() {
   const { meridian, turn } = drawn?.orientation ?? MAPS[mapId];
   const drawnMap = useMemo(() => orientedMap(mapId, { meridian, turn }), [mapId, meridian, turn]);
   const drawnId = drawn?.id ?? 0;
+  // Computed once the window is, since the density of a part of it would mislead, and again as the held range moves.
+  // It stays computed for its drawing while hidden, but is not kept up to date.
+  const { shown: heatShown, sigma } = heatSettings;
+  useEffect(() => {
+    if (!heatShown || computing || !shown.length) return;
+    const client = (heatClient.current ??= createHeatClient());
+    client.request(
+      () => ({
+        map: mapId,
+        orientation: { meridian, turn },
+        counts: countBins(shown.flatMap((t) => t.chunks)),
+        sigma,
+      }),
+      (h) => setHeat({ id: drawnId, heat: h }),
+    );
+  }, [heatShown, sigma, computing, shown, mapId, meridian, turn, drawnId]);
+  useEffect(
+    () => () => {
+      heatClient.current?.dispose();
+      heatClient.current = null;
+    },
+    [],
+  );
+  const drawnHeat = heatShown && heat?.id === drawnId ? heat.heat : null;
+  const onReading = useCallback((r: HeatReading | null) => legend.current?.showReading(r), []);
+  const heldMs = drawn ? drawn.untilMs - drawn.fromMs : 0;
   const onTime = useCallback((ms: number) => showTime(drawnId, ms), [showTime, drawnId]);
 
   return (
     <>
-      <MapCanvas ref={map} map={drawnMap} tracks={shown} />
+      <MapCanvas
+        ref={map}
+        map={drawnMap}
+        tracks={shown}
+        heat={drawnHeat}
+        fadedTracks={!heatShown || heatSettings.tracks}
+        onReading={onReading}
+      />
+      {heatShown && <HeatLegend ref={legend} satellites={shown.length} heldMs={heldMs} computing={!drawnHeat} />}
       <Panel
         form={form}
         onChange={setForm}
+        heat={heatSettings}
+        onHeat={setHeatSettings}
         computing={computing}
         status={status}
         tracks={shown}
-        heldMs={drawn ? drawn.untilMs - drawn.fromMs : 0}
+        heldMs={heldMs}
         dt={drawn?.dt ?? 0}
         playback={
           drawn &&

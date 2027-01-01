@@ -10,6 +10,12 @@ const MONOGRAPH_URL = "https://github.com/yuya-maemichi-synspective/ground-track
 /** The longest step, in seconds, at which the monograph checks that σ_ls barely changes. */
 const MONOGRAPH_MAX_STEP_S = 30;
 
+/** The heat map's settings: whether it is shown, its smoothing radius (degrees), and whether all tracks are drawn on it. */
+export type HeatSettings = { shown: boolean; sigma: number; tracks: boolean };
+
+/** The smoothing radii offered, in degrees. */
+const SMOOTHING = [2, 4, 8];
+
 /** What lies on each map's meridian, as the panel says it. */
 const MERIDIAN_NOTES: Record<MapId, string> = {
   lee: "the edge drawn upright at 0° turn, with a singular point at each end,",
@@ -26,6 +32,8 @@ const COMPACT = "(max-width: 640px), (max-height: 480px)";
 export function Panel({
   form,
   onChange,
+  heat,
+  onHeat,
   computing,
   status,
   tracks,
@@ -35,6 +43,8 @@ export function Panel({
 }: {
   form: DrawForm;
   onChange: (form: DrawForm) => void;
+  heat: HeatSettings;
+  onHeat: (heat: HeatSettings) => void;
   /** Whether a drawing is being computed; editing the inputs meanwhile replaces that computation. */
   computing: boolean;
   status: string;
@@ -97,6 +107,32 @@ export function Panel({
         The meridian turns the globe under the map: {MERIDIAN_NOTES[form.map]} is at this longitude (west is negative; default{" "}
         {MAPS[form.map].meridian}). The turn rotates the drawing counter-clockwise.
       </p>
+      <label className="check">
+        <input type="checkbox" checked={heat.shown} onChange={(e) => onHeat({ ...heat, shown: e.target.checked })} />
+        Fleet density
+      </label>
+      {heat.shown && (
+        <>
+          <div className="fields">
+            <label htmlFor="sigma">Smoothing</label>
+            <select id="sigma" value={heat.sigma} onChange={(e) => onHeat({ ...heat, sigma: Number(e.target.value) })}>
+              {SMOOTHING.map((s) => (
+                <option key={s} value={s}>
+                  {s}°
+                </option>
+              ))}
+            </select>
+            <span>on the globe</span>
+          </div>
+          <label className="check">
+            <input type="checkbox" checked={heat.tracks} onChange={(e) => onHeat({ ...heat, tracks: e.target.checked })} />
+            Also draw the whole window's tracks
+          </label>
+          <p className="note">
+            The satellites' time per area of the globe over the range held; 1× is the average over the whole globe.
+          </p>
+        </>
+      )}
       <label htmlFor="tle">Two-line elements (name line optional)</label>
       <textarea id="tle" spellCheck={false} {...field("tle")} />
       <label htmlFor="start">Start, RFC 3339 (blank = newest TLE epoch)</label>

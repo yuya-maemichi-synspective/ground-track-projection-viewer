@@ -2,7 +2,17 @@ import { boundsOf, cellShifts, type Point, type Projection, type Rect } from "..
 import { trackStart, type Track, type TrackChunk } from "../track/build";
 
 /** Colors read from the page's CSS custom properties. */
-export type Theme = { bg: string; paper: string; coast: string; frame: string };
+export type Theme = {
+  paper: string;
+  coast: string;
+  frame: string;
+  /** The coastlines over a heat map. */
+  heatCoast: string;
+  /** The singular points, which are marked over a heat map. */
+  singular: string;
+  /** The heat map's scale, from no density to its top, in equal steps. */
+  heat: readonly [string, string, string];
+};
 
 /**
  * Device pixels per map unit along each axis. A rendered unit cell is a whole number of pixels on both sides, so
@@ -28,11 +38,18 @@ export const FADED_ALPHA = 0.25;
 /** Track colors, assigned in input order and repeated. */
 export const TRACK_COLORS = ["#D5461F", "#1F6FD5", "#2A9D4A", "#8E44AD", "#E0A800", "#0E9AA7", "#C2185B", "#6D4C41"];
 
-/** Reads the theme from the custom properties --bg, --paper, --coast and --frame of the root element. */
+/** Reads the theme from the custom properties of the root element. */
 export function readTheme(): Theme {
   const cs = getComputedStyle(document.documentElement);
   const v = (k: string) => cs.getPropertyValue(`--${k}`).trim();
-  return { bg: v("bg"), paper: v("paper"), coast: v("coast"), frame: v("frame") };
+  return {
+    paper: v("paper"),
+    coast: v("coast"),
+    frame: v("frame"),
+    heatCoast: v("heat-coast"),
+    singular: v("ink"),
+    heat: [v("heat-0"), v("heat-1"), v("heat-2")],
+  };
 }
 
 /**
@@ -44,7 +61,7 @@ export type CellTrack = { color: string; chunks: readonly TrackChunk[]; withStar
 /**
  * Renders the unit cell of the map into `target` at `scale`: outlines, coastlines, faded tracks and start squares,
  * at every image that reaches the cell. Time marks are left to the trail behind the clock. Pixel (0, 0) of the
- * target is the cell's corner (x0, y1).
+ * target is the cell's corner (x0, y1). The background stays transparent, so a heat map can lie under the lines.
  */
 export function renderCell(
   target: HTMLCanvasElement,
@@ -53,15 +70,17 @@ export function renderCell(
   dpr: number,
   theme: Theme,
   coast: readonly (readonly Point[])[],
-  tracks: readonly DrawnTrack[],
+  tracks: readonly CellTrack[],
+  overHeat: boolean,
 ): void {
-  renderCellBase(target, map, scale, dpr, theme, coast);
-  appendToCell(target, map, scale, dpr, theme, positionsOf(tracks, 0, Infinity));
+  renderCellBase(target, map, scale, dpr, theme, coast, overHeat);
+  appendToCell(target, map, scale, dpr, theme, tracks);
 }
 
 /**
  * Renders the unit cell without tracks into `target` at `scale`: outlines and coastlines at every image that reaches
- * the cell. The tracks are then drawn with {@link appendToCell}.
+ * the cell and, to lie over a heat map, stronger coastlines and rings at the singular points. The tracks are then
+ * drawn with {@link appendToCell}.
  */
 export function renderCellBase(
   target: HTMLCanvasElement,
@@ -70,20 +89,35 @@ export function renderCellBase(
   dpr: number,
   theme: Theme,
   coast: readonly (readonly Point[])[],
+  overHeat: boolean,
 ): void {
   const { x0, x1, y0, y1 } = map.cell;
   target.width = Math.round((x1 - x0) * scale.x);
   target.height = Math.round((y1 - y0) * scale.y);
   const b = target.getContext("2d")!;
-  b.fillStyle = theme.paper;
-  b.fillRect(0, 0, target.width, target.height);
   b.lineJoin = "round";
   b.strokeStyle = theme.frame;
   b.lineWidth = Math.max(1, dpr);
   for (const m of map.transforms) for (const line of map.outlines) polyline(b, map.cell, scale, line, m);
-  b.strokeStyle = theme.coast;
+  b.strokeStyle = overHeat ? theme.heatCoast : theme.coast;
   b.lineWidth = 0.8 * dpr;
   for (const m of map.transforms) for (const line of coast) polyline(b, map.cell, scale, line, m);
+  if (!overHeat) return;
+  b.strokeStyle = theme.singular;
+  b.lineWidth = 2 * dpr;
+  for (const [x, y, z] of map.branchPoints) {
+    const p = map.project((Math.atan2(y, x) * 180) / Math.PI, (Math.asin(z) * 180) / Math.PI);
+    if (!p) continue;
+    for (const m of map.transforms) {
+      const q = m(p);
+      for (const shift of cellShifts(boundsOf([q], (7 * dpr) / Math.min(scale.x, scale.y)), map.cell, map.cell)) {
+        const [px, py] = toPixel(map.cell, scale, q, shift);
+        b.beginPath();
+        b.arc(px, py, 6 * dpr, 0, 2 * Math.PI);
+        b.stroke();
+      }
+    }
+  }
 }
 
 /**
@@ -142,6 +176,10 @@ export const positionsOf = (tracks: readonly DrawnTrack[], from: number, to: num
     withStart: !tr.trimmed && !tr.chunks.slice(0, from).some((c) => c.first),
   }));
 
+/** The same tracks with only their start squares left to draw. */
+export const startsOnly = (tracks: readonly CellTrack[]): CellTrack[] =>
+  tracks.map((tr) => ({ ...tr, chunks: tr.chunks.map((c) => ({ ...c, pieces: [] })) }));
+
 /**
  * What a unit cell rendered for `prev` lacks to show `next`: for each track, the chunks it has gained and
  * whether its start square is yet to be drawn. Null when `next` does not extend `prev` chunk by chunk, track by track,
@@ -193,6 +231,7 @@ if (import.meta.vitest) {
     to: x + 1,
     pieces: [],
     marks: [],
+    bins: new Uint16Array(),
     first: x ? [x, 0] : null,
     speeds: { logs: { n: 0, mean: 0, m2: 0 }, far: { n: 0, mean: 0, m2: 0 } },
   });

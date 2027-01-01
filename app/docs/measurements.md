@@ -54,3 +54,9 @@ Peirce computed directly, as oblique Lee is, in place of d3's `geoPeirceQuincunc
 - Projecting and splitting every sample took 0.19 s, against 0.48 s, and `buildChunk` 1.32 s for all chunks, against 1.56 s. Oblique Lee took 0.22–0.23 s in the same runs.
 - The projection agreed with the hypergeometric closed form in 25-digit arithmetic within 2e-15 at 400 random points. The d3 projection, calibrated from a point near the south pole, differed from it by 3.5e-6 in the mean and 6.6e-6 at most over 200 000 random points, in units of half the side of the square.
 - Without d3-geo-projection and d3-geo the worker's bundle is 27 kB, against 45 kB, and the page's 400 kB, against 418 kB, before compression.
+
+The heat map of the fleet's time, 2026-12-30, `npm run bench` in Node 22 at the same 48 h × 1 s, with a raster of 900 texels along the longer side:
+
+- In its worker, inverting a map took 0.33 s for oblique Lee and 0.36 s for Peirce, once per map and orientation; the density then took 0.05, 0.10 and 0.25 s at 2°, 4° and 8° of smoothing. Summing the bins of all chunks, on the UI thread, took 2.4 ms.
+- In headless Chromium at device-pixel ratio 1, production build, playing twelve satellites at 600× past a window of 24 h × 10 s for 9 s ran no task over 50 ms on the UI thread, with the heat map renewed at every chunk or without one. A prototype that computed it on the UI thread paused for 0.25–0.3 s each time.
+- With the heat map off, the map differed from the build before by at most 5 levels per channel in the light theme and 3 in the dark one, from blending the faded lines onto a transparent cell.
