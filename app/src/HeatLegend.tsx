@@ -45,7 +45,7 @@ export function HeatLegend({
       <div className="scale" />
       <div className="ticks">
         <span>0</span>
-        <span>1× even spread</span>
+        <span>1× average</span>
         <span>≥ {HEAT_TOP}×</span>
       </div>
       <p>

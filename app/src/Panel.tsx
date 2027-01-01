@@ -126,7 +126,7 @@ export function Panel({
             Also draw the whole window's tracks
           </label>
           <p className="note">
-            The satellites' time per area of the globe over the range held; 1× is that time spread evenly.
+            The satellites' time per area of the globe over the range held; 1× is the average over the whole globe.
           </p>
         </>
       )}
